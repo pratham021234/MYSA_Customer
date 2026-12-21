@@ -1,0 +1,13 @@
+.card {
+  background-color: var(--color-warm-white);
+  border: var(--border-subtle);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-surface);
+  padding: var(--space-8);
+}
+
+@media (max-width: 640px) {
+  .card {
+    padding: var(--space-6);
+  }
+}

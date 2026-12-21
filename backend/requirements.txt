@@ -1,0 +1,9 @@
+# Runtime dependencies — pinned to compatible stable minor ranges
+fastapi>=0.115.0,<0.120.0
+uvicorn[standard]>=0.32.0,<0.36.0
+pydantic>=2.9.0,<3.0.0
+pydantic-settings>=2.6.0,<3.0.0
+sqlalchemy>=2.0.36,<2.1.0
+alembic>=1.14.0,<2.0.0
+psycopg[binary]>=3.2.3,<4.0.0
+redis>=5.2.0,<6.0.0

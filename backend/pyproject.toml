@@ -1,0 +1,26 @@
+[project]
+name = "mysa-backend"
+version = "0.1.0"
+description = "MYSA Hospitality Operating System — Backend API (WHITE vertical foundation)"
+requires-python = ">=3.11"
+readme = "../README.md"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra --strict-markers"
+markers = [
+    "integration: tests requiring a live PostgreSQL database or Redis instance",
+]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+src = ["."]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "S"]
+ignore = ["S101"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S105", "S106"]
