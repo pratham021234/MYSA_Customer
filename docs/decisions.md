@@ -2,42 +2,51 @@
 
 ## ADR-001: Modular Monolith Over Microservices
 - **Status:** Accepted
-- **Context:** MYSA begins with WHITE (restaurant & dining operations) and will later add BLACK and GREY verticals sharing identity, tenancy, billing, and analytics foundations.
-- **Decision:** Keep a single FastAPI backend modular monolith and single Next.js frontend in a monorepo, organized around explicit domain boundaries documented in `backend/app/domains/__init__.py`.
-- **Consequences:** Faster development, transactional integrity inside PostgreSQL, simpler operations, and clear seams for future vertical additions without premature distributed-systems overhead.
+- **Decision:** Keep a single FastAPI backend modular monolith and single Next.js frontend in a monorepo with explicit domain boundaries in `backend/app/domains/__init__.py`.
 
 ## ADR-002: PostgreSQL-Only Persistence (psycopg v3 + SQLAlchemy 2.x)
 - **Status:** Accepted
-- **Context:** Production targets PostgreSQL, and SQLite hides constraint, UUID, timezone, and locking differences.
-- **Decision:** Reject `sqlite` schemes in configuration validation; use SQLAlchemy 2.x with `psycopg[binary]` (v3) and Alembic migrations loading `DATABASE_URL` directly from validated `Settings`.
-- **Consequences:** Local development and CI mirror production database semantics accurately. Live DB tests require a PostgreSQL connection.
+- **Decision:** Reject `sqlite` schemes in configuration validation; use SQLAlchemy 2.x with `psycopg[binary]` (v3) and Alembic migrations reading validated `Settings`.
 
 ## ADR-003: Honest Readiness Semantics & Zero Fabricated Data
 - **Status:** Accepted
-- **Context:** Early engineering foundations often mask failed dependencies with mock responses.
-- **Decision:** `/api/v1/health` reports process liveness only. `/api/v1/ready` performs live `SELECT 1` against PostgreSQL (required; HTTP 503 when unavailable) and `PING` against Redis when configured (optional in Step 1; `degraded` if unavailable, `not_configured` if unset). Frontend never substitutes mock data on failure.
-- **Consequences:** Operators and developers immediately see real service status.
+- **Decision:** `/api/v1/health` reports liveness only; `/api/v1/ready` checks live PostgreSQL (`503` when down) and optional Redis. Frontend never substitutes fake data on failure.
 
 ## ADR-004: Empty Baseline Alembic Revision
 - **Status:** Accepted
-- **Context:** Step 1 asks for database infrastructure without inventing business schemas or fake records.
-- **Decision:** Revision `0001_initial_foundation` contains no business tables; Step 2 will introduce identity, organizations, branches, and tenant isolation tables through reviewed migrations.
-- **Consequences:** Clean migration history with zero premature schema lock-in.
+- **Decision:** Revision `0001_initial_foundation` contains no business tables; Step 2 introduces the tenancy and audit schema in `0002_tenancy_and_rls`.
 
 ## ADR-005: CSS Modules + Design Tokens on Next.js App Router
 - **Status:** Accepted
-- **Context:** MYSA requires a refined luxury hospitality visual system without unnecessary dependency weight or generic SaaS utility defaults.
-- **Decision:** Use `next/font/google` (`Cormorant Garamond` + `Inter`), a single CSS custom-property token sheet (`frontend/src/styles/tokens.css`), and scoped CSS Modules.
-- **Consequences:** Zero runtime CSS-in-JS overhead, strict adherence to a unified visual identity, and minimal bundle/dependency footprint.
+- **Decision:** Use `next/font/google` (`Cormorant Garamond` + `Inter`), a single token sheet (`frontend/src/styles/tokens.css`), and scoped CSS Modules.
 
 ## ADR-006: TypeScript 5.9 with Next.js 16 & ESLint 9
 - **Status:** Accepted
-- **Context:** At setup time, `typescript@7.1.2` was available on npm, while `eslint-config-next@16.5.x` specifies peer compatibility `typescript >=4.8.4 <6.1.0`.
-- **Decision:** Pin TypeScript to `^5.9.3` with `strict: true`, `noUncheckedIndexedAccess: true`, `noImplicitOverride: true`, and `noFallthroughCasesInSwitch: true`.
-- **Consequences:** Full ESLint and Next.js tooling compatibility with strict type safety.
+- **Decision:** Pin TypeScript to `^5.9.3` for `eslint-config-next@16.5.x` compatibility; upgrade `vitest` to `^4.1.12` in Step 2 to clear all dev-only audit advisories while retaining ESLint 9.
 
 ## ADR-007: Lazy ASGI Factory Entrypoint
 - **Status:** Accepted
-- **Context:** Module-level `app = create_app()` eagerly validates environment variables at import time, coupling test discovery and tooling to ambient `.env` files.
 - **Decision:** Expose `create_app(settings=...)` and `get_asgi_app()` used via `uvicorn app.main:get_asgi_app --factory`.
-- **Consequences:** Isolated deterministic tests and explicit configuration injection.
+
+## ADR-008: Composite FK Invariant for Cross-Organization Brand/Branch Integrity
+- **Status:** Accepted
+- **Context:** A branch carries both `organization_id` and `brand_id`. Separate single-column FKs would permit a branch in Organization A to reference a brand belonging to Organization B.
+- **Decision:** Declare `UNIQUE (id, organization_id)` on `brands` and `FOREIGN KEY (brand_id, organization_id) REFERENCES brands(id, organization_id)` on `branches`.
+- **Consequences:** Cross-organization linkage is physically impossible in PostgreSQL even under raw SQL writes.
+
+## ADR-009: Fail-Closed PostgreSQL RLS with Separated Runtime Role
+- **Status:** Accepted
+- **Context:** Application-level `WHERE` clauses alone can regress and leak tenant data; table owners/superusers bypass standard RLS.
+- **Decision:** Separate `mysa_owner` (migrations) from `mysa_app` (`NOSUPERUSER NOBYPASSRLS`, runtime). Enable **and force** RLS on all tenant-bearing tables using transaction-local `set_config(..., true)` GUCs and fail-closed helper functions returning `'none'`/`NULL` when unset or invalid.
+- **Consequences:** Pooled connections cannot leak context across transactions, and unset context returns zero rows.
+
+## ADR-010: Append-Only Transactional Audit Trail
+- **Status:** Accepted
+- **Decision:** Record `audit_events` inside the same database transaction as each organizational mutation. Grant `mysa_app` only `SELECT, INSERT` (explicitly revoking `UPDATE, DELETE, TRUNCATE`) and omit update/delete RLS policies.
+- **Consequences:** Failed business mutations never emit orphaned audit records, and the runtime role cannot tamper with historical events.
+
+## ADR-011: Fail-Closed Dev-Admin Gate Pending Real Auth (Step 3)
+- **Status:** Accepted
+- **Context:** Step 2 implements tenancy APIs before full user authentication/RBAC (Step 3), and must never expose public endpoints or fake JWTs.
+- **Decision:** Default `ENABLE_DEV_ADMIN_API=false` (returning `403 endpoint_disabled_pending_auth`). Forbid enabling in `staging`/`production`. When opted into locally in `development`/`test`, require a >= 32-char `DEV_ADMIN_API_KEY` header verified with `hmac.compare_digest`.
+- **Consequences:** Zero risk of accidental public write exposure while enabling verified local/test API operation.

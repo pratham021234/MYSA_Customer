@@ -1,11 +1,9 @@
 # MYSA — Hospitality Operating System
 
-**Step 1: Production-Grade Engineering Foundation**
+**Step 2: Core Identity Architecture, Organizations & Multi-Tenant RLS Foundation**
 
 Initial product vertical: **WHITE** — Restaurant and Dining Operations.  
 Future verticals (not yet implemented): **BLACK** (Nightlife and Lounges), **GREY** (Events and Experiences).
-
-This repository contains the verified engineering foundation only. No fabricated business records, mock dashboards, or simulated workflows exist.
 
 ---
 
@@ -14,13 +12,18 @@ This repository contains the verified engineering foundation only. No fabricated
 ```text
 MYSA_Customer/
 ├── frontend/               # Next.js (App Router) + React + strict TypeScript + MYSA design tokens
-├── backend/                # FastAPI + Pydantic + SQLAlchemy 2.x + Alembic + Pytest
-├── infrastructure/         # Docker Compose for local PostgreSQL 16 and Redis 7
+├── backend/                # FastAPI + Pydantic + SQLAlchemy 2.x + Alembic + PostgreSQL RLS
+├── infrastructure/         # Docker Compose (Postgres 16 on :5433 + init script, Redis 7 on :6379)
 ├── docs/
-│   ├── architecture.md     # Architectural boundaries, multi-vertical design, current gaps
-│   ├── environment.md      # Complete environment variable reference
+│   ├── architecture.md     # Architectural boundaries & multi-vertical design
+│   ├── database.md         # Organization/Brand/Branch/Audit schema & constraints
+│   ├── tenancy-and-rls.md  # Database roles, FORCE RLS policies & pool safety
+│   ├── identity-architecture.md # Planned Step 3 multi-org/multi-role identity model
+│   ├── api.md              # /api/v1 endpoint reference & auth boundary notice
+│   ├── environment.md      # Environment variable reference
 │   └── decisions.md        # Recorded architectural decisions (ADRs)
-├── .env.example            # Root environment template (safe placeholders only)
+├── .env.example
+├── .gitattributes
 └── .gitignore
 ```
 
@@ -28,39 +31,31 @@ MYSA_Customer/
 
 ## What Is Implemented vs. Not Implemented
 
-### Implemented in Step 1
-- Monorepo layout separating `frontend/`, `backend/`, `infrastructure/`, and `docs/`.
-- FastAPI application factory with `/api/v1/health` (liveness) and `/api/v1/ready` (live PostgreSQL + optional Redis readiness).
-- Strict `pydantic-settings` environment validation (rejects SQLite, rejects weak/placeholder secrets and wildcard CORS/hosts in staging/production).
-- SQLAlchemy 2.x PostgreSQL engine, transaction-safe session dependency, constraint naming conventions, UUID/UTC timestamp mixins, and Alembic migration setup with baseline revision `0001_initial_foundation`.
-- Optional Redis connectivity check (`ok`, `unavailable`, or `not_configured`).
-- Centralized structured logging (`text` or `json`) with `X-Request-ID` correlation, consistent JSON error envelopes, and baseline HTTP security headers.
-- Explicit architectural domain boundary registry in `backend/app/domains/__init__.py`.
-- Next.js App Router frontend with strict TypeScript, MYSA design tokens (`frontend/src/styles/tokens.css`), typed API client with zero fake fallbacks, and live backend status entry page.
-- Docker Compose definition for PostgreSQL 16 and Redis 7 with health checks and named persistent volumes.
-- Automated backend tests (Pytest), frontend tests (Vitest + Testing Library), ESLint, TypeScript type checking, and Ruff linting config.
+### Implemented (Steps 1 & 2)
+- FastAPI versioned API foundation (`/api/v1/health`, `/api/v1/ready`).
+- Organizational hierarchy models & migration (`0002_tenancy_and_rls`): `Organization`, `Brand`, `Branch`, and append-only `AuditEvent`.
+- Database-level composite FK preventing a `Branch` from referencing a `Brand` from another `Organization`.
+- Non-owner runtime PostgreSQL role (`mysa_app`) separated from migration owner (`mysa_owner`).
+- `ENABLE` + `FORCE ROW LEVEL SECURITY` with fail-closed, transaction-local GUCs (`set_config(..., is_local=true)`).
+- Reusable `TenantContext` infrastructure (`backend/app/core/tenant.py`).
+- Transactional `AuditService` recording every create/update/status change.
+- 12 `/api/v1/organizations` endpoints (strictly **disabled by default** returning `403` until Step 3 auth; optional `development`/`test`-only `DEV_ADMIN_API_KEY` boundary).
+- Next.js App Router frontend with MYSA design tokens, live backend status panel, and Step 2 typed organizational contracts (`frontend/src/types/organization.ts`).
+- Vitest upgraded to `4.1.12+` (**0 vulnerabilities** across all prod & dev npm packages); ESLint 9 retained.
+- Docker Compose configured on host port `5433` for PostgreSQL (avoiding host port `5432` conflicts).
 
 ### Not Yet Implemented
-- Authentication, password hashing, JWT/session issuance, and MFA.
-- Authorization / RBAC and database-enforced organization/branch tenant isolation.
-- Audit log persistence.
-- Any WHITE domain tables or endpoints (organizations, branches, menus, orders, tables, staff, kitchen, billing, inventory, analytics, notifications).
-- BLACK and GREY vertical modules.
+- Authentication, password hashing, sessions/JWT, MFA, and RBAC membership lookup (see [Identity Architecture](docs/identity-architecture.md)).
+- Rate limiting and brute-force protection.
+- WHITE operational modules (operational areas, tables, menus, orders, kitchen, billing, inventory).
+- Frontend onboarding/management dashboards (deferred until auth is live).
+- BLACK and GREY verticals.
 
 ---
 
 ## Local Setup & Run Instructions
 
-### Prerequisites
-- Python 3.11+ (`py -3.11`)
-- Node.js 20+ (verified on Node v24.12.0) and `npm.cmd` (or `pnpm.cmd`)
-- Docker Desktop (recommended for PostgreSQL + Redis via Compose), **or** a local PostgreSQL 16+ instance
-
-> **Windows PowerShell Note:** If PowerShell execution policy blocks `npm.ps1` / `pnpm.ps1`, invoke `npm.cmd` and `npx.cmd` instead.
-
 ### 1. Configure Environment Files
-
-Copy the templates and replace placeholders with real local values (never commit real `.env` files):
 
 ```powershell
 Copy-Item .env.example infrastructure\.env
@@ -68,86 +63,82 @@ Copy-Item backend\.env.example backend\.env
 Copy-Item frontend\.env.example frontend\.env.local
 ```
 
-Generate a random `SECRET_KEY`:
+Generate strong random passwords/keys (never commit real `.env` files):
 
 ```powershell
 py -3.11 -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
-> **Port 5432 conflict:** If a local Windows PostgreSQL service is already listening on port `5432`, either stop it or set `POSTGRES_PORT=5433` in `infrastructure\.env` and use port `5433` in `backend\.env` `DATABASE_URL`.
-
 ### 2. Start Local Infrastructure (Docker Compose)
+
+Ensure Docker Desktop is running, then:
 
 ```powershell
 docker compose --env-file infrastructure\.env -f infrastructure\docker-compose.yml up -d
 docker compose --env-file infrastructure\.env -f infrastructure\docker-compose.yml ps
 ```
 
-Both `mysa-postgres` and `mysa-redis` include health checks and named persistent volumes (`mysa_postgres_data`, `mysa_redis_data`).
+PostgreSQL binds to `127.0.0.1:5433` (avoiding collision with any host PostgreSQL on `5432`) and Redis binds to `127.0.0.1:6379`. On first initialization, `infrastructure/postgres/init/01-init-app-role.sh` creates the non-owner `mysa_app` role.
 
-### 3. Install Backend Dependencies & Run Migrations
+### 3. Run Alembic Migrations (as `mysa_owner`)
 
 ```powershell
 cd backend
-py -3.11 -m venv .venv
-.\.venv\Scripts\pip.exe install -r requirements-dev.txt
 .\.venv\Scripts\alembic.exe upgrade head
 ```
 
-### 4. Start the Backend API
+### 4. Start Backend & Frontend
 
+Backend (`mysa_app` runtime role via `DATABASE_URL`):
 ```powershell
 cd backend
 .\.venv\Scripts\uvicorn.exe app.main:get_asgi_app --factory --reload --host 127.0.0.1 --port 8000
 ```
 
-Verify:
-- `GET http://127.0.0.1:8000/api/v1/health` → `200 OK`
-- `GET http://127.0.0.1:8000/api/v1/ready` → `200 OK` (when PostgreSQL is reachable) or `503 Service Unavailable` (when PostgreSQL is unreachable)
-- OpenAPI docs (non-production only): `http://127.0.0.1:8000/docs`
-
-### 5. Install & Start the Frontend
-
+Frontend:
 ```powershell
 cd frontend
-npm.cmd install
 npm.cmd run dev
 ```
 
-Open `http://localhost:3000`. The entry page queries the live backend API and displays actual API, PostgreSQL, and Redis states.
+Open `http://localhost:3000`.
 
 ---
 
 ## Testing & Verification Commands
 
-### Backend
-
+### Backend Unit & API Tests + Lint
 ```powershell
 cd backend
-.\.venv\Scripts\pytest.exe -m "not integration"
+.\.venv\Scripts\pytest.exe -m "not integration" -v
 .\.venv\Scripts\ruff.exe check app tests alembic
 ```
 
-To run the live PostgreSQL integration test:
-
+### Live PostgreSQL & RLS Security Integration Tests
 ```powershell
-$env:TEST_DATABASE_URL = "postgresql+psycopg://mysa:<password>@localhost:5432/mysa"
-.\.venv\Scripts\pytest.exe -m integration
+cd backend
+$env:TEST_DATABASE_URL = "postgresql+psycopg://mysa_app:<app-password>@localhost:5433/mysa"
+$env:TEST_MIGRATION_DATABASE_URL = "postgresql+psycopg://mysa_owner:<owner-password>@localhost:5433/mysa"
+.\.venv\Scripts\pytest.exe -m integration -v
 ```
 
 ### Frontend
-
 ```powershell
 cd frontend
 npm.cmd run typecheck
 npm.cmd run lint
 npm.cmd test
 npm.cmd run build
+npm.cmd audit
 ```
 
 ---
 
-## Further Documentation
-- [Architecture & Domain Boundaries](docs/architecture.md)
-- [Environment Variable Reference](docs/environment.md)
+## Documentation Index
+- [Architecture Overview](docs/architecture.md)
+- [Database Schema & Migrations](docs/database.md)
+- [Tenant Isolation & PostgreSQL RLS](docs/tenancy-and-rls.md)
+- [Future Identity Architecture](docs/identity-architecture.md)
+- [API Reference](docs/api.md)
+- [Environment Variables](docs/environment.md)
 - [Implementation Decisions (ADRs)](docs/decisions.md)

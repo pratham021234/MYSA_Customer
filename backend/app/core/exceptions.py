@@ -46,6 +46,54 @@ class ServiceUnavailableError(AppError):
         )
 
 
+class NotFoundError(AppError):
+    """Raised when a requested resource does not exist within the authorized scope."""
+
+    def __init__(self, message: str = "Requested resource was not found.") -> None:
+        super().__init__(
+            code="not_found",
+            message=message,
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
+
+
+class ConflictError(AppError):
+    """Raised when a write violates uniqueness or state integrity constraints."""
+
+    def __init__(self, message: str = "Resource conflicts with existing data.") -> None:
+        super().__init__(
+            code="conflict",
+            message=message,
+            status_code=status.HTTP_409_CONFLICT,
+        )
+
+
+class UnauthorizedError(AppError):
+    """Raised when required authentication or dev-admin credentials are missing/invalid."""
+
+    def __init__(self, message: str = "Authentication credentials are required.") -> None:
+        super().__init__(
+            code="unauthorized",
+            message=message,
+            status_code=status.HTTP_401_UNAUTHORIZED,
+        )
+
+
+class ForbiddenError(AppError):
+    """Raised when an operation is disabled or outside the caller's authorized scope."""
+
+    def __init__(
+        self,
+        message: str = "Access to this operation is forbidden.",
+        code: str = "forbidden",
+    ) -> None:
+        super().__init__(
+            code=code,
+            message=message,
+            status_code=status.HTTP_403_FORBIDDEN,
+        )
+
+
 def _error_response(
     *,
     status_code: int,
@@ -100,7 +148,7 @@ def register_exception_handlers(app: FastAPI) -> None:
                 )
             )
         return _error_response(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             code="validation_error",
             message="Request validation failed.",
             details=details,

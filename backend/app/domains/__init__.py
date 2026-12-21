@@ -39,6 +39,7 @@ DOMAIN_BOUNDARIES: tuple[DomainBoundary, ...] = (
         "organization",
         "shared",
         "Tenant lifecycle, isolation boundaries, and subscription context.",
+        implemented=True,
     ),
     DomainBoundary(
         "brands_branches",
@@ -46,6 +47,7 @@ DOMAIN_BOUNDARIES: tuple[DomainBoundary, ...] = (
         "branch",
         "shared",
         "Brand definitions and operational branch locations under an organization.",
+        implemented=True,
     ),
     DomainBoundary(
         "venues",

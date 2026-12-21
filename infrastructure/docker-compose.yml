@@ -7,14 +7,18 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-mysa}
-      POSTGRES_USER: ${POSTGRES_USER:-mysa}
+      POSTGRES_USER: ${POSTGRES_USER:-mysa_owner}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in your environment or .env file}
+      MYSA_APP_DB_USER: ${MYSA_APP_DB_USER:-mysa_app}
+      MYSA_APP_DB_PASSWORD: ${MYSA_APP_DB_PASSWORD:?Set MYSA_APP_DB_PASSWORD in your environment or .env file}
     ports:
-      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+      # Default host port 5433 avoids collision with any host PostgreSQL service on 5432.
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
     volumes:
       - mysa_postgres_data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-mysa} -d ${POSTGRES_DB:-mysa}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-mysa_owner} -d ${POSTGRES_DB:-mysa}"]
       interval: 5s
       timeout: 5s
       retries: 10

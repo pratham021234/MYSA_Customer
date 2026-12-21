@@ -1,4 +1,4 @@
-"""Alembic migration environment reading PostgreSQL DATABASE_URL from app settings."""
+"""Alembic migration environment using privileged MIGRATION_DATABASE_URL when configured."""
 
 from __future__ import annotations
 
@@ -19,8 +19,10 @@ target_metadata = Base.metadata
 
 
 def _get_database_url() -> str:
-    # Read from validated Settings so SQLite is rejected and .env is honored.
-    return get_settings().DATABASE_URL.get_secret_value()
+    settings = get_settings()
+    if settings.MIGRATION_DATABASE_URL is not None:
+        return settings.MIGRATION_DATABASE_URL.get_secret_value()
+    return settings.DATABASE_URL.get_secret_value()
 
 
 def run_migrations_offline() -> None:

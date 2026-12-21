@@ -1,10 +1,7 @@
-"""ORM model registry imported by Alembic for migration metadata discovery.
-
-Step 1 deliberately defines zero business tables to avoid premature or fabricated schemas.
-As domain models are implemented (starting in Step 2), import them here so Alembic's
-Base.metadata captures them automatically.
-"""
+"""ORM model registry imported by Alembic for migration metadata discovery."""
 
 from app.db.base import Base
+from app.models.audit import AuditEvent
+from app.models.organization import Branch, Brand, Organization
 
-__all__ = ["Base"]
+__all__ = ["AuditEvent", "Base", "Brand", "Branch", "Organization"]

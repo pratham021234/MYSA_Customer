@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from functools import lru_cache
 from typing import Annotated, Literal
 from urllib.parse import urlsplit, urlunsplit
@@ -16,6 +17,7 @@ LogFormat = Literal["text", "json"]
 _POSTGRES_SCHEMES = frozenset({"postgresql", "postgresql+psycopg", "postgresql+psycopg2"})
 _REDIS_SCHEMES = frozenset({"redis", "rediss"})
 _PLACEHOLDER_MARKERS = ("replace-with", "changeme", "change-me", "example", "placeholder")
+_PG_IDENTIFIER_RE = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
 
 
 def _parse_string_list(value: str | list[str]) -> list[str]:
@@ -80,13 +82,26 @@ class Settings(BaseSettings):
     # Database (PostgreSQL only)
     DATABASE_URL: SecretStr = Field(
         ...,
-        description="PostgreSQL SQLAlchemy connection URL.",
+        description="PostgreSQL SQLAlchemy connection URL (should use non-owner app role).",
+    )
+    MIGRATION_DATABASE_URL: SecretStr | None = Field(
+        default=None,
+        description="Optional privileged PostgreSQL URL used exclusively by Alembic migrations.",
+    )
+    APP_DB_ROLE: str = Field(
+        default="mysa_app",
+        description="Non-owner PostgreSQL role granted least-privilege DML access by migrations.",
     )
     DB_ECHO: bool = False
     DB_POOL_SIZE: int = Field(default=5, ge=1, le=100)
     DB_MAX_OVERFLOW: int = Field(default=10, ge=0, le=100)
     DB_POOL_TIMEOUT_SECONDS: int = Field(default=30, ge=1, le=300)
     DB_POOL_RECYCLE_SECONDS: int = Field(default=1800, ge=60, le=86400)
+
+    # Temporary development/test-only administrative access boundary.
+    # MUST remain disabled in staging/production; NEVER represents real user authentication.
+    ENABLE_DEV_ADMIN_API: bool = False
+    DEV_ADMIN_API_KEY: SecretStr | None = None
 
     # Redis (optional in Step 1)
     REDIS_URL: SecretStr | None = None
@@ -119,6 +134,28 @@ class Settings(BaseSettings):
             allowed = ", ".join(sorted(_POSTGRES_SCHEMES))
             raise ValueError(f"Unsupported DATABASE_URL scheme '{scheme}'. Allowed: {allowed}.")
         return SecretStr(raw)
+
+    @field_validator("MIGRATION_DATABASE_URL", "DEV_ADMIN_API_KEY", mode="before")
+    @classmethod
+    def empty_secret_to_none(cls, value: object) -> object:
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
+    @field_validator("MIGRATION_DATABASE_URL")
+    @classmethod
+    def validate_migration_database_url(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is None:
+            return None
+        return cls.validate_database_url(value)
+
+    @field_validator("APP_DB_ROLE")
+    @classmethod
+    def validate_app_db_role(cls, value: str) -> str:
+        role = value.strip()
+        if not _PG_IDENTIFIER_RE.match(role):
+            raise ValueError("APP_DB_ROLE must be a lowercase PostgreSQL identifier.")
+        return role
 
     @field_validator("REDIS_URL", mode="before")
     @classmethod
@@ -175,6 +212,17 @@ class Settings(BaseSettings):
                 raise ValueError("TRUSTED_HOSTS must be explicitly set in staging/production.")
             if self.DB_ECHO:
                 raise ValueError("DB_ECHO must be false in staging/production.")
+            if self.ENABLE_DEV_ADMIN_API:
+                raise ValueError("ENABLE_DEV_ADMIN_API is forbidden in staging/production.")
+
+        if self.ENABLE_DEV_ADMIN_API:
+            if self.DEV_ADMIN_API_KEY is None:
+                raise ValueError("DEV_ADMIN_API_KEY is required when ENABLE_DEV_ADMIN_API=true.")
+            dev_key = self.DEV_ADMIN_API_KEY.get_secret_value().strip()
+            if len(dev_key) < 32:
+                raise ValueError("DEV_ADMIN_API_KEY must be at least 32 characters long.")
+            if any(marker in dev_key.lower() for marker in _PLACEHOLDER_MARKERS):
+                raise ValueError("DEV_ADMIN_API_KEY must not contain placeholder text.")
         return self
 
     @property
