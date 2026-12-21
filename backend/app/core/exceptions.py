@@ -94,6 +94,22 @@ class ForbiddenError(AppError):
         )
 
 
+class TooManyRequestsError(AppError):
+    """Raised when a client exceeds a configured rate limit."""
+
+    def __init__(
+        self,
+        message: str = "Too many requests. Please try again later.",
+        retry_after_seconds: int | None = None,
+    ) -> None:
+        super().__init__(
+            code="rate_limit_exceeded",
+            message=message,
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+        )
+        self.retry_after_seconds = retry_after_seconds
+
+
 def _error_response(
     *,
     status_code: int,

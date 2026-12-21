@@ -20,6 +20,7 @@ from typing import Any
 from sqlalchemy import (
     CheckConstraint,
     DateTime,
+    Float,
     ForeignKey,
     ForeignKeyConstraint,
     Index,
@@ -76,6 +77,12 @@ class Organization(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     timezone: Mapped[str] = mapped_column(String(64), nullable=False)
     contact_email: Mapped[str | None] = mapped_column(String(254), nullable=True)
     contact_phone: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    default_language: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="en", server_default=text("'en'")
+    )
+    default_currency: Mapped[str] = mapped_column(
+        String(3), nullable=False, default="INR", server_default=text("'INR'")
+    )
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     brands: Mapped[list[Brand]] = relationship(
@@ -112,8 +119,26 @@ class Brand(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         nullable=False,
     )
     name: Mapped[str] = mapped_column(String(160), nullable=False)
+    public_display_name: Mapped[str | None] = mapped_column(String(160), nullable=True)
     slug: Mapped[str] = mapped_column(String(80), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    website_url: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    social_links: Mapped[dict[str, Any]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=dict,
+        server_default=text("'{}'::jsonb"),
+    )
+    logo_asset_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey(
+            "storage_assets.id",
+            ondelete="SET NULL",
+            use_alter=True,
+            name="fk_brands_logo_asset_id_storage_assets",
+        ),
+        nullable=True,
+    )
     status: Mapped[str] = mapped_column(
         String(24),
         nullable=False,
@@ -142,6 +167,7 @@ class Branch(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     __tablename__ = "branches"
     __table_args__ = (
         UniqueConstraint("organization_id", "branch_code", name="uq_branches_org_code"),
+        UniqueConstraint("id", "organization_id", name="uq_branches_id_org"),
         ForeignKeyConstraint(
             ["brand_id", "organization_id"],
             ["brands.id", "brands.organization_id"],
@@ -172,10 +198,13 @@ class Branch(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     branch_code: Mapped[str] = mapped_column(String(64), nullable=False)
     address_line_1: Mapped[str] = mapped_column(String(255), nullable=False)
     address_line_2: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    locality: Mapped[str | None] = mapped_column(String(120), nullable=True)
     city: Mapped[str] = mapped_column(String(120), nullable=False)
     state_region: Mapped[str] = mapped_column(String(120), nullable=False)
     postal_code: Mapped[str] = mapped_column(String(24), nullable=False)
     country_code: Mapped[str] = mapped_column(String(2), nullable=False)
+    latitude: Mapped[float | None] = mapped_column(Float, nullable=True)
+    longitude: Mapped[float | None] = mapped_column(Float, nullable=True)
     timezone: Mapped[str] = mapped_column(String(64), nullable=False)
     currency_code: Mapped[str] = mapped_column(String(3), nullable=False)
     tax_registration_number: Mapped[str | None] = mapped_column(String(64), nullable=True)

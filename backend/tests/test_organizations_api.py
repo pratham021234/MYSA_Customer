@@ -1,4 +1,4 @@
-"""API boundary, auth-gate, validation, and pagination tests for tenancy endpoints."""
+"""API boundary, auth, RBAC, validation, and pagination tests for tenancy endpoints."""
 
 from __future__ import annotations
 
@@ -8,12 +8,12 @@ from datetime import UTC, datetime
 from fastapi import status
 from fastapi.testclient import TestClient
 
-from app.api.deps import get_organization_service
+from app.api.deps import get_current_session, get_organization_service
 from app.main import create_app
-from app.schemas.organization import BranchResponse, BrandResponse, OrganizationResponse
+from app.models.identity import AuthSession, User
+from app.schemas.organization import OrganizationResponse
+from app.services.auth import AuthenticatedSession
 from tests.conftest import make_test_settings
-
-DEV_KEY = "unit-test-dev-admin-key-abcdefghijklmnopqrstuvwxyz-012345"
 
 
 def _org_record(**overrides: object) -> OrganizationResponse:
@@ -34,6 +34,32 @@ def _org_record(**overrides: object) -> OrganizationResponse:
     }
     data.update(overrides)
     return OrganizationResponse(**data)  # type: ignore[arg-type]
+
+
+def _stub_authenticated_session(
+    *, is_platform_admin: bool = False, mfa_verified: bool = False
+) -> AuthenticatedSession:
+    now = datetime.now(UTC)
+    user = User(
+        id=uuid.uuid4(),
+        full_name="Test Principal",
+        email="principal@example.com",
+        status="active",
+        password_hash="not-used",
+        is_platform_admin=is_platform_admin,
+        mfa_enabled=mfa_verified,
+        failed_login_attempts=0,
+    )
+    sess = AuthSession(
+        id=uuid.uuid4(),
+        user_id=user.id,
+        token_family_id=uuid.uuid4(),
+        refresh_token_hash="a" * 64,
+        rotation_counter=0,
+        mfa_verified=mfa_verified,
+        expires_at=now,
+    )
+    return AuthenticatedSession(user=user, session=sess)
 
 
 class _FakeOrgService:
@@ -57,65 +83,9 @@ class _FakeOrgService:
         all_items = list(self.orgs.values())
         return all_items[offset : offset + limit], len(all_items)
 
-    def get_organization(
-        self, *, context: object, organization_id: uuid.UUID
-    ) -> OrganizationResponse:
-        return self.orgs[organization_id]
 
-    def create_brand(
-        self, *, context: object, organization_id: uuid.UUID, payload: object
-    ) -> BrandResponse:
-        now = datetime.now(UTC)
-        return BrandResponse(
-            id=uuid.uuid4(),
-            organization_id=organization_id,
-            name=payload.name,  # type: ignore[attr-defined]
-            slug=payload.slug,  # type: ignore[attr-defined]
-            description=None,
-            status="active",
-            branding_settings={},
-            archived_at=None,
-            created_at=now,
-            updated_at=now,
-        )
-
-    def create_branch(
-        self,
-        *,
-        context: object,
-        organization_id: uuid.UUID,
-        brand_id: uuid.UUID,
-        payload: object,
-    ) -> BranchResponse:
-        now = datetime.now(UTC)
-        return BranchResponse(
-            id=uuid.uuid4(),
-            organization_id=organization_id,
-            brand_id=brand_id,
-            name=payload.name,  # type: ignore[attr-defined]
-            branch_code=payload.branch_code,  # type: ignore[attr-defined]
-            address_line_1=payload.address_line_1,  # type: ignore[attr-defined]
-            address_line_2=None,
-            city=payload.city,  # type: ignore[attr-defined]
-            state_region=payload.state_region,  # type: ignore[attr-defined]
-            postal_code=payload.postal_code,  # type: ignore[attr-defined]
-            country_code=payload.country_code,  # type: ignore[attr-defined]
-            timezone=payload.timezone,  # type: ignore[attr-defined]
-            currency_code=payload.currency_code,  # type: ignore[attr-defined]
-            tax_registration_number=None,
-            business_registration_number=None,
-            contact_email=None,
-            contact_phone=None,
-            status="onboarding",
-            archived_at=None,
-            created_at=now,
-            updated_at=now,
-        )
-
-
-def test_org_endpoints_disabled_by_default_without_auth() -> None:
-    settings = make_test_settings(ENABLE_DEV_ADMIN_API=False)
-    app = create_app(settings=settings)
+def test_org_endpoints_require_authentication_returning_401() -> None:
+    app = create_app(settings=make_test_settings())
     with TestClient(app) as client:
         res_list = client.get("/api/v1/organizations")
         res_create = client.post(
@@ -128,34 +98,38 @@ def test_org_endpoints_disabled_by_default_without_auth() -> None:
                 "timezone": "Asia/Kolkata",
             },
         )
-    assert res_list.status_code == status.HTTP_403_FORBIDDEN
-    assert res_list.json()["code"] == "endpoint_disabled_pending_auth"
-    assert res_create.status_code == status.HTTP_403_FORBIDDEN
+    assert res_list.status_code == status.HTTP_401_UNAUTHORIZED
+    assert res_create.status_code == status.HTTP_401_UNAUTHORIZED
 
 
-def test_org_endpoints_reject_missing_or_wrong_dev_admin_key() -> None:
-    settings = make_test_settings(ENABLE_DEV_ADMIN_API=True, DEV_ADMIN_API_KEY=DEV_KEY)
-    app = create_app(settings=settings)
+def test_org_platform_endpoints_require_platform_admin_and_mfa() -> None:
+    app = create_app(settings=make_test_settings())
+    app.dependency_overrides[get_current_session] = lambda: _stub_authenticated_session(
+        is_platform_admin=False, mfa_verified=False
+    )
     with TestClient(app) as client:
-        missing = client.get("/api/v1/organizations")
-        wrong = client.get(
-            "/api/v1/organizations",
-            headers={"X-MYSA-Dev-Admin-Key": "wrong-key"},
-        )
-    assert missing.status_code == status.HTTP_401_UNAUTHORIZED
-    assert wrong.status_code == status.HTTP_401_UNAUTHORIZED
+        non_admin = client.get("/api/v1/organizations")
+    assert non_admin.status_code == status.HTTP_403_FORBIDDEN
+
+    app.dependency_overrides[get_current_session] = lambda: _stub_authenticated_session(
+        is_platform_admin=True, mfa_verified=False
+    )
+    with TestClient(app) as client:
+        admin_no_mfa = client.get("/api/v1/organizations")
+    assert admin_no_mfa.status_code == status.HTTP_403_FORBIDDEN
+    assert admin_no_mfa.json()["code"] == "mfa_required"
 
 
 def test_org_create_validation_rejects_bad_slug_timezone_country_and_extra_fields() -> None:
-    settings = make_test_settings(ENABLE_DEV_ADMIN_API=True, DEV_ADMIN_API_KEY=DEV_KEY)
-    app = create_app(settings=settings)
+    app = create_app(settings=make_test_settings())
+    app.dependency_overrides[get_current_session] = lambda: _stub_authenticated_session(
+        is_platform_admin=True, mfa_verified=True
+    )
     app.dependency_overrides[get_organization_service] = lambda: _FakeOrgService()
-    headers = {"X-MYSA-Dev-Admin-Key": DEV_KEY}
 
     with TestClient(app) as client:
         res = client.post(
             "/api/v1/organizations",
-            headers=headers,
             json={
                 "legal_name": "Invalid Org",
                 "display_name": "Invalid Org",
@@ -176,17 +150,17 @@ def test_org_create_validation_rejects_bad_slug_timezone_country_and_extra_field
 
 
 def test_org_pagination_and_response_schema() -> None:
-    settings = make_test_settings(ENABLE_DEV_ADMIN_API=True, DEV_ADMIN_API_KEY=DEV_KEY)
     fake_service = _FakeOrgService()
-    app = create_app(settings=settings)
+    app = create_app(settings=make_test_settings())
+    app.dependency_overrides[get_current_session] = lambda: _stub_authenticated_session(
+        is_platform_admin=True, mfa_verified=True
+    )
     app.dependency_overrides[get_organization_service] = lambda: fake_service
-    headers = {"X-MYSA-Dev-Admin-Key": DEV_KEY}
 
     with TestClient(app) as client:
         for i in range(3):
             create_res = client.post(
                 "/api/v1/organizations",
-                headers=headers,
                 json={
                     "legal_name": f"Entity {i}",
                     "display_name": f"Org {i}",
@@ -197,8 +171,8 @@ def test_org_pagination_and_response_schema() -> None:
             )
             assert create_res.status_code == status.HTTP_201_CREATED
 
-        page = client.get("/api/v1/organizations?limit=2&offset=1", headers=headers)
-        invalid_limit = client.get("/api/v1/organizations?limit=500", headers=headers)
+        page = client.get("/api/v1/organizations?limit=2&offset=1")
+        invalid_limit = client.get("/api/v1/organizations?limit=500")
 
     assert page.status_code == status.HTTP_200_OK
     data = page.json()

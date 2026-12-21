@@ -33,6 +33,8 @@ frontend/.next/
 frontend/out/
 frontend/coverage/
 frontend/next-env.d.ts
+frontend/test-results/
+frontend/playwright-report/
 *.tsbuildinfo
 .pnpm-store/
 

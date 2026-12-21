@@ -1,4 +1,4 @@
-"""FastAPI dependency injection providers."""
+"""FastAPI dependency injection providers for auth, RBAC, sessions, and services."""
 
 from __future__ import annotations
 
@@ -11,11 +11,27 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings
 from app.core.exceptions import ForbiddenError, UnauthorizedError
 from app.core.logging import request_id_ctx
+from app.core.rate_limit import RateLimiter
+from app.core.security import (
+    ACCESS_TOKEN_COOKIE,
+    CSRF_HEADER_NAME,
+    CSRF_TOKEN_COOKIE,
+    REFRESH_TOKEN_COOKIE,
+    constant_time_equals,
+)
 from app.core.tenant import TenantContext
 from app.db.redis import RedisManager
 from app.db.session import DatabaseManager
+from app.services.auth import AuthenticatedSession, AuthService
+from app.services.authorization import AuthorizationService, MembershipService
+from app.services.email import EmailProvider, NullEmailProvider
+from app.services.menu import MenuService
+from app.services.onboarding import OnboardingService, VenueConfigService
 from app.services.organization import OrganizationService
+from app.services.storage import StorageProvider, build_storage_provider
 from app.services.system import SystemService
+
+_UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
 
 def get_app_settings(request: Request) -> Settings:
@@ -30,10 +46,24 @@ def get_redis_manager(request: Request) -> RedisManager:
     return request.app.state.redis
 
 
+def get_email_provider(request: Request) -> EmailProvider:
+    provider = getattr(request.app.state, "email_provider", None)
+    if provider is not None:
+        return provider
+    return NullEmailProvider()
+
+
 def get_db(
     db_manager: DatabaseManager = Depends(get_db_manager),  # noqa: B008
 ) -> Generator[Session, None, None]:
     yield from db_manager.session()
+
+
+def get_rate_limiter(
+    settings: Settings = Depends(get_app_settings),  # noqa: B008
+    redis_manager: RedisManager = Depends(get_redis_manager),  # noqa: B008
+) -> RateLimiter:
+    return RateLimiter(settings=settings, redis_manager=redis_manager)
 
 
 def get_system_service(
@@ -44,36 +74,113 @@ def get_system_service(
     return SystemService(settings=settings, db_manager=db_manager, redis_manager=redis_manager)
 
 
+def get_auth_service(
+    db: Session = Depends(get_db),  # noqa: B008
+    settings: Settings = Depends(get_app_settings),  # noqa: B008
+    email_provider: EmailProvider = Depends(get_email_provider),  # noqa: B008
+) -> AuthService:
+    return AuthService(session=db, settings=settings, email_provider=email_provider)
+
+
+def get_authorization_service(
+    db: Session = Depends(get_db),  # noqa: B008
+    settings: Settings = Depends(get_app_settings),  # noqa: B008
+) -> AuthorizationService:
+    return AuthorizationService(session=db, settings=settings)
+
+
+def get_membership_service(
+    db: Session = Depends(get_db),  # noqa: B008
+) -> MembershipService:
+    return MembershipService(session=db)
+
+
 def get_organization_service(
     db: Session = Depends(get_db),  # noqa: B008
 ) -> OrganizationService:
     return OrganizationService(session=db)
 
 
+def get_storage_provider(
+    request: Request,
+    settings: Settings = Depends(get_app_settings),  # noqa: B008
+) -> StorageProvider:
+    override = getattr(request.app.state, "storage_provider", None)
+    if override is not None:
+        return override
+    return build_storage_provider(settings)
+
+
+def get_onboarding_service(
+    db: Session = Depends(get_db),  # noqa: B008
+) -> OnboardingService:
+    return OnboardingService(session=db)
+
+
+def get_venue_config_service(
+    db: Session = Depends(get_db),  # noqa: B008
+) -> VenueConfigService:
+    return VenueConfigService(session=db)
+
+
+def get_menu_service(
+    db: Session = Depends(get_db),  # noqa: B008
+) -> MenuService:
+    return MenuService(session=db)
+
+
+def verify_csrf_for_cookies(request: Request) -> None:
+    """Enforce double-submit CSRF token when cookie authentication is used on unsafe methods."""
+    if request.method not in _UNSAFE_METHODS:
+        return
+    auth_header = request.headers.get("Authorization", "")
+    has_auth_cookie = bool(
+        request.cookies.get(ACCESS_TOKEN_COOKIE) or request.cookies.get(REFRESH_TOKEN_COOKIE)
+    )
+    if not has_auth_cookie or auth_header.lower().startswith("bearer "):
+        return
+
+    cookie_token = request.cookies.get(CSRF_TOKEN_COOKIE, "")
+    header_token = request.headers.get(CSRF_HEADER_NAME, "")
+    if not cookie_token or not header_token or not constant_time_equals(cookie_token, header_token):
+        raise ForbiddenError(
+            message="Invalid or missing CSRF token.",
+            code="csrf_validation_failed",
+        )
+
+
+def get_current_session(
+    request: Request,
+    auth_service: AuthService = Depends(get_auth_service),  # noqa: B008
+) -> AuthenticatedSession:
+    """Authenticate caller from Bearer header or HttpOnly access cookie."""
+    verify_csrf_for_cookies(request)
+
+    token: str | None = None
+    auth_header = request.headers.get("Authorization", "").strip()
+    if auth_header.lower().startswith("bearer "):
+        token = auth_header[7:].strip()
+    if not token:
+        token = request.cookies.get(ACCESS_TOKEN_COOKIE)
+    if not token:
+        raise UnauthorizedError("Authentication is required.")
+
+    return auth_service.resolve_access_token(token=token, request_id=request_id_ctx.get())
+
+
 def require_dev_admin_context(
     settings: Settings = Depends(get_app_settings),  # noqa: B008
     dev_admin_key: str | None = Header(default=None, alias="X-MYSA-Dev-Admin-Key"),
 ) -> TenantContext:
-    """Temporary development/test-only platform boundary for tenancy management APIs.
-
-    IMPORTANT:
-    - Disabled by default in ALL environments (returns HTTP 403).
-    - Forbidden in staging/production (enforced by Settings validation).
-    - Requires a locally configured DEV_ADMIN_API_KEY (>= 32 chars) matched in constant time.
-    - Does NOT represent production user authentication or RBAC; Step 3 replaces this
-      with verified identity, membership lookup, and role-based authorization.
-    """
+    """Optional development/test-only bootstrap key (disabled by default; forbidden in prod)."""
     if (
         not settings.ENABLE_DEV_ADMIN_API
         or settings.APP_ENV not in {"development", "test"}
         or settings.DEV_ADMIN_API_KEY is None
     ):
         raise ForbiddenError(
-            message=(
-                "Organization management APIs are disabled until identity and "
-                "authorization are implemented."
-            ),
-            code="endpoint_disabled_pending_auth",
+            message="Development bootstrap access is disabled.",
+            code="dev_admin_disabled",
         )
 
     expected = settings.DEV_ADMIN_API_KEY.get_secret_value()

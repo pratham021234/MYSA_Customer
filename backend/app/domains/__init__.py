@@ -32,6 +32,7 @@ DOMAIN_BOUNDARIES: tuple[DomainBoundary, ...] = (
         "platform",
         "shared",
         "Users, credentials, sessions, roles, and permissions.",
+        implemented=True,
     ),
     DomainBoundary(
         "organizations",
@@ -55,6 +56,7 @@ DOMAIN_BOUNDARIES: tuple[DomainBoundary, ...] = (
         "venue",
         "shared",
         "Dining rooms, sections, stations, and future lounge/event spaces.",
+        implemented=True,
     ),
     DomainBoundary(
         "customers",
@@ -69,6 +71,7 @@ DOMAIN_BOUNDARIES: tuple[DomainBoundary, ...] = (
         "branch",
         "WHITE",
         "Catalogs, categories, items, modifiers, pricing, and availability.",
+        implemented=True,
     ),
     DomainBoundary(
         "orders",

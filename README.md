@@ -1,9 +1,11 @@
 # MYSA — Hospitality Operating System
 
-**Step 2: Core Identity Architecture, Organizations & Multi-Tenant RLS Foundation**
+**Step 5: WHITE Menu & Catalog Management Foundation**
 
 Initial product vertical: **WHITE** — Restaurant and Dining Operations.  
 Future verticals (not yet implemented): **BLACK** (Nightlife and Lounges), **GREY** (Events and Experiences).
+
+Additional Step 5 documentation: [Menu & Catalog Foundation](docs/menu-catalog.md).
 
 ---
 

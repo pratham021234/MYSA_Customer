@@ -40,8 +40,15 @@ def test_health_endpoint_returns_ok_and_security_headers(client: TestClient) -> 
     assert response.headers["X-Frame-Options"] == "DENY"
 
 
-def test_ready_endpoint_reports_503_when_database_is_unavailable(client: TestClient) -> None:
-    response = client.get("/api/v1/ready")
+def test_ready_endpoint_reports_503_when_database_is_unavailable() -> None:
+    # Target an unreachable port so this test verifies 503 even with live TEST_DATABASE_URL.
+    unreachable_settings = make_test_settings(
+        DATABASE_URL="postgresql+psycopg://mysa:test@127.0.0.1:59999/mysa_unreachable",
+        DB_POOL_TIMEOUT_SECONDS=1,
+    )
+    app = create_app(settings=unreachable_settings)
+    with TestClient(app) as unreachable_client:
+        response = unreachable_client.get("/api/v1/ready")
     assert response.status_code == status.HTTP_503_SERVICE_UNAVAILABLE
     payload = response.json()
     assert payload["status"] == "not_ready"

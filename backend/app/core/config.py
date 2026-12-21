@@ -73,11 +73,45 @@ class Settings(BaseSettings):
     LOG_LEVEL: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
     LOG_FORMAT: LogFormat = "text"
 
-    # Security baseline (authentication/authorization itself is NOT implemented in Step 1)
+    # Security & Auth configuration
     SECRET_KEY: SecretStr = Field(
         ...,
-        description="Required secret key used by future auth/signing modules.",
+        description="Required secret key used for HS256 JWT signing and key derivation.",
     )
+    JWT_ISSUER: str = "mysa-api"
+    JWT_AUDIENCE: str = "mysa-client"
+    ACCESS_TOKEN_TTL_SECONDS: int = Field(default=900, ge=60, le=3600)
+    REFRESH_TOKEN_TTL_SECONDS: int = Field(default=604800, ge=3600, le=2592000)
+    EMAIL_VERIFICATION_TTL_SECONDS: int = Field(default=86400, ge=300, le=604800)
+    PASSWORD_RESET_TTL_SECONDS: int = Field(default=1800, ge=300, le=86400)
+    MFA_CHALLENGE_TTL_SECONDS: int = Field(default=300, ge=60, le=900)
+    MFA_ENCRYPTION_KEY: SecretStr | None = Field(
+        default=None,
+        description="Optional dedicated Fernet key for TOTP secrets (required in staging/prod).",
+    )
+    MFA_ISSUER_NAME: str = "MYSA"
+    REQUIRE_MFA_FOR_PLATFORM_ADMIN: bool = True
+
+    # Cookie & CSRF settings
+    COOKIE_SECURE: bool | None = None
+    COOKIE_SAMESITE: Literal["lax", "strict", "none"] = "lax"
+    COOKIE_DOMAIN: str | None = None
+
+    # Account lockout & rate limiting
+    MAX_FAILED_LOGIN_ATTEMPTS: int = Field(default=5, ge=3, le=20)
+    ACCOUNT_LOCKOUT_SECONDS: int = Field(default=900, ge=60, le=86400)
+    RATE_LIMIT_ENABLED: bool = True
+    RATE_LIMIT_FAIL_CLOSED: bool = True
+
+    # Email provider configuration (no provider configured by default -> honest NullEmailProvider)
+    EMAIL_PROVIDER: Literal["none"] = "none"
+    EMAIL_FROM_ADDRESS: str = "noreply@mysa.local"
+    FRONTEND_BASE_URL: str = "http://localhost:3000"
+
+    # File storage abstraction ('none' by default -> honest unavailable state for uploads)
+    STORAGE_PROVIDER: Literal["none", "local"] = "none"
+    STORAGE_LOCAL_ROOT: str = "./storage"
+    MAX_UPLOAD_BYTES: int = Field(default=2 * 1024 * 1024, ge=1024, le=10 * 1024 * 1024)
 
     # Database (PostgreSQL only)
     DATABASE_URL: SecretStr = Field(
@@ -135,7 +169,13 @@ class Settings(BaseSettings):
             raise ValueError(f"Unsupported DATABASE_URL scheme '{scheme}'. Allowed: {allowed}.")
         return SecretStr(raw)
 
-    @field_validator("MIGRATION_DATABASE_URL", "DEV_ADMIN_API_KEY", mode="before")
+    @field_validator(
+        "MIGRATION_DATABASE_URL",
+        "DEV_ADMIN_API_KEY",
+        "MFA_ENCRYPTION_KEY",
+        "COOKIE_DOMAIN",
+        mode="before",
+    )
     @classmethod
     def empty_secret_to_none(cls, value: object) -> object:
         if isinstance(value, str) and not value.strip():
@@ -214,6 +254,25 @@ class Settings(BaseSettings):
                 raise ValueError("DB_ECHO must be false in staging/production.")
             if self.ENABLE_DEV_ADMIN_API:
                 raise ValueError("ENABLE_DEV_ADMIN_API is forbidden in staging/production.")
+            if self.MFA_ENCRYPTION_KEY is None:
+                raise ValueError("MFA_ENCRYPTION_KEY is required in staging/production.")
+            if self.COOKIE_SECURE is False:
+                raise ValueError("COOKIE_SECURE must not be false in staging/production.")
+            if not self.RATE_LIMIT_ENABLED or not self.RATE_LIMIT_FAIL_CLOSED:
+                raise ValueError(
+                    "RATE_LIMIT_ENABLED and RATE_LIMIT_FAIL_CLOSED must be true in staging/prod."
+                )
+            if not self.REQUIRE_MFA_FOR_PLATFORM_ADMIN:
+                raise ValueError(
+                    "REQUIRE_MFA_FOR_PLATFORM_ADMIN must be true in staging/production."
+                )
+            if self.STORAGE_PROVIDER == "local":
+                raise ValueError(
+                    "Local disk STORAGE_PROVIDER='local' is forbidden in staging/production."
+                )
+
+        if self.COOKIE_SAMESITE == "none" and not self.effective_cookie_secure:
+            raise ValueError("COOKIE_SAMESITE='none' requires COOKIE_SECURE=true.")
 
         if self.ENABLE_DEV_ADMIN_API:
             if self.DEV_ADMIN_API_KEY is None:
@@ -228,6 +287,12 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.APP_ENV == "production"
+
+    @property
+    def effective_cookie_secure(self) -> bool:
+        if self.COOKIE_SECURE is not None:
+            return self.COOKIE_SECURE
+        return self.APP_ENV in {"staging", "production"}
 
     @property
     def redacted_database_url(self) -> str:

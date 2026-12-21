@@ -67,6 +67,7 @@ def test_production_valid_settings_pass() -> None:
         REDIS_URL="rediss://:redispass@redis.internal:6380/0",
         CORS_ALLOWED_ORIGINS="https://app.mysa.io,https://admin.mysa.io",
         TRUSTED_HOSTS="api.mysa.io",
+        MFA_ENCRYPTION_KEY="m" * 44,
     )
     assert settings.is_production is True
     assert "supersecret" not in settings.redacted_database_url

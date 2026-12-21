@@ -50,12 +50,12 @@ Domain boundaries live in `backend/app/domains/__init__.py`:
 
 | Key | Domain | Scope | Vertical | Implemented |
 | --- | --- | --- | --- | --- |
-| `identity` | Identity & Access Management | platform | shared | No (Step 3) |
+| `identity` | Identity & Access Management | platform | shared | **Yes (Step 3)** |
 | `organizations` | Organizations & Tenancy | organization | shared | **Yes (Step 2)** |
 | `brands_branches` | Brands & Branches | branch | shared | **Yes (Step 2)** |
-| `venues` | Venues & Operational Areas | venue | shared | No |
+| `venues` | Venues & Operational Areas | venue | shared | **Yes (Step 4)** |
 | `customers` | Customers & Guest Sessions | branch | shared | No |
-| `menus` | Menu Management | branch | WHITE | No |
+| `menus` | Menu Management | branch | WHITE | **Yes (Step 5)** |
 | `orders` | Orders | branch | WHITE | No |
 | `tables` | Tables & Sessions | venue | WHITE | No |
 | `staff` | Staff Operations | branch | shared | No |

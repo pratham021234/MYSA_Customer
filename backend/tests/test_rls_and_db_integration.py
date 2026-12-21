@@ -60,6 +60,34 @@ def test_app_role_cannot_bypass_rls_or_alter_audit() -> None:
             assert row.rolbypassrls is False, "Application DB role must NOT have BYPASSRLS."
             assert row.rolcreatedb is False, "Application DB role must NOT have CREATEDB."
             assert row.rolcreaterole is False, "Application DB role must NOT have CREATEROLE."
+
+            protected = ("organizations", "brands", "branches", "audit_events")
+            table_rows = conn.execute(
+                text(
+                    """
+                    SELECT
+                        c.relname,
+                        pg_get_userbyid(c.relowner) AS owner_name,
+                        c.relrowsecurity,
+                        c.relforcerowsecurity,
+                        current_user AS runtime_user
+                    FROM pg_class c
+                    JOIN pg_namespace n ON n.oid = c.relnamespace
+                    WHERE n.nspname = 'public' AND c.relname = ANY(:tables)
+                    """
+                ),
+                {"tables": list(protected)},
+            ).all()
+            found = {r.relname for r in table_rows}
+            assert found == set(protected), f"Missing protected tables: {set(protected) - found}"
+            for table in table_rows:
+                assert table.owner_name != table.runtime_user, (
+                    f"Runtime role must NOT own table {table.relname}."
+                )
+                assert table.relrowsecurity is True, f"RLS not enabled on {table.relname}."
+                assert table.relforcerowsecurity is True, (
+                    f"FORCE RLS not active on {table.relname}."
+                )
     finally:
         app_engine.dispose()
 
@@ -240,21 +268,34 @@ def test_tenancy_constraints_rls_isolation_and_pool_non_leakage() -> None:
             assert upd_a2.rowcount == 0
             session.rollback()
 
-        # 9. Connection pool non-leakage check immediately after Org A context commits:
+        # 9. Connection pool non-leakage check across commit AND rollback on same physical PID:
         with SessionLocal() as session:
+            pid_1 = session.execute(text("SELECT pg_backend_pid()")).scalar_one()
             apply_tenant_context(session, TenantContext.for_organization(org_a.id))
             assert len(session.execute(select(Organization)).scalars().all()) == 1
             session.commit()
 
         with SessionLocal() as session:
-            # No context set on reused pooled connection -> MUST see 0 rows!
+            pid_2 = session.execute(text("SELECT pg_backend_pid()")).scalar_one()
+            assert pid_2 == pid_1, "Expected pool_size=1 to reuse the same physical connection."
+            # No context set on reused pooled connection after COMMIT -> MUST see 0 rows!
             assert session.execute(select(Organization)).scalars().all() == []
             apply_tenant_context(session, TenantContext.for_organization(org_b.id))
             visible_orgs = {o.id for o in session.execute(select(Organization)).scalars().all()}
             assert visible_orgs == {org_b.id}
+            session.rollback()
+
+        with SessionLocal() as session:
+            pid_3 = session.execute(text("SELECT pg_backend_pid()")).scalar_one()
+            assert pid_3 == pid_1, "Expected pool_size=1 to reuse the same physical connection."
+            # No context set on reused pooled connection after ROLLBACK -> MUST see 0 rows!
+            assert session.execute(select(Organization)).scalars().all() == []
+            apply_tenant_context(session, TenantContext.for_organization(org_a.id))
+            visible_orgs = {o.id for o in session.execute(select(Organization)).scalars().all()}
+            assert visible_orgs == {org_a.id}
             session.commit()
 
-        # 10. Audit events recorded and strictly append-only for mysa_app.
+        # 10. Audit events recorded and strictly append-only (no UPDATE or DELETE) for mysa_app.
         with SessionLocal() as session:
             svc = OrganizationService(session)
             svc.update_organization(
@@ -269,7 +310,12 @@ def test_tenancy_constraints_rls_isolation_and_pool_non_leakage() -> None:
             actions = {e.action for e in events}
             assert "organization.created" in actions
             assert "organization.status_changed" in actions
-            with pytest.raises(ProgrammingError):
+            with pytest.raises(ProgrammingError), session.begin_nested():
+                session.execute(
+                    text("UPDATE audit_events SET action = 'tampered' WHERE entity_id = :eid"),
+                    {"eid": org_a.id},
+                )
+            with pytest.raises(ProgrammingError), session.begin_nested():
                 session.execute(text("DELETE FROM audit_events"))
             session.rollback()
     finally:

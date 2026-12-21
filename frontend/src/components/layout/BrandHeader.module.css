@@ -44,6 +44,26 @@
 .meta {
   display: flex;
   align-items: center;
+  gap: var(--space-5);
+  flex-wrap: wrap;
+}
+
+.navLink,
+.navLinkStrong {
+  font-size: var(--text-xs);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary);
+}
+
+.navLink:hover,
+.navLinkStrong:hover {
+  color: var(--color-charcoal);
+}
+
+.navLinkStrong {
+  color: var(--color-charcoal);
+  font-weight: 500;
 }
 
 .envLabel {

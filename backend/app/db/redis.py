@@ -32,6 +32,10 @@ class RedisManager:
     def is_configured(self) -> bool:
         return self._client is not None
 
+    @property
+    def client(self) -> redis.Redis[str] | None:
+        return self._client
+
     def check_connection(self) -> DependencyProbeResult:
         """Ping Redis if configured; return 'not_configured' otherwise."""
         if self._client is None:

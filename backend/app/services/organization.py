@@ -432,14 +432,18 @@ class OrganizationService:
 
     @staticmethod
     def _resolve_org_scope(context: TenantContext, organization_id: uuid.UUID) -> TenantContext:
-        """Bind queries to the target organization scope so RLS enforces strict isolation."""
+        """Bind queries to the target organization/branch scope so RLS enforces isolation."""
         if context.scope == "platform":
             return TenantContext.for_organization(
                 organization_id,
                 actor_type=context.actor_type,
+                user_id=context.user_id,
                 actor_id=context.actor_id,
                 request_id=context.request_id,
             )
-        if context.scope == "organization" and context.organization_id == organization_id:
+        if (
+            context.scope in {"organization", "branch"}
+            and context.organization_id == organization_id
+        ):
             return context
         raise NotFoundError("Organization not found.")
