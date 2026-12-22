@@ -24,7 +24,6 @@ import type { OnboardingStatusResponse } from "@/types/venue";
 import styles from "./page.module.css";
 
 const FUTURE_MODULES = [
-  { name: "QR & Table Ordering", note: "Not yet released" },
   { name: "Kitchen Display", note: "Not yet released" },
   { name: "Billing & Payments", note: "Not yet released" },
   { name: "Inventory & Procurement", note: "Not yet released" },
@@ -346,6 +345,14 @@ export default function WorkspacePage() {
                   style={{ borderColor: "var(--color-champagne)", textDecoration: "none" }}
                 >
                   <span className={styles.moduleName}>Menu &amp; Catalog</span>
+                  <StatusBadge tone="ok" label="Active" />
+                </Link>
+                <Link
+                  href="/app/qr"
+                  className={styles.moduleTile}
+                  style={{ borderColor: "var(--color-champagne)", textDecoration: "none" }}
+                >
+                  <span className={styles.moduleName}>Tables &amp; QR</span>
                   <StatusBadge tone="ok" label="Active" />
                 </Link>
                 {FUTURE_MODULES.map((mod) => (

@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter
 
-from app.api.v1.endpoints import auth, menus, onboarding, organizations, system, venue
+from app.api.v1.endpoints import auth, menus, onboarding, orders, organizations, qr, system, venue
 
 api_v1_router = APIRouter()
 api_v1_router.include_router(system.router, tags=["system"])
@@ -11,3 +11,7 @@ api_v1_router.include_router(menus.router)
 api_v1_router.include_router(onboarding.router)
 api_v1_router.include_router(organizations.router)
 api_v1_router.include_router(venue.router)
+api_v1_router.include_router(qr.admin_router)
+api_v1_router.include_router(qr.public_router)
+api_v1_router.include_router(orders.public_router)
+api_v1_router.include_router(orders.staff_router)

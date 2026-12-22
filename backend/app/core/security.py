@@ -40,6 +40,8 @@ ACCESS_TOKEN_COOKIE = "mysa_access_token"  # noqa: S105
 REFRESH_TOKEN_COOKIE = "mysa_refresh_token"  # noqa: S105
 CSRF_TOKEN_COOKIE = "mysa_csrf_token"  # noqa: S105
 CSRF_HEADER_NAME = "X-CSRF-Token"
+GUEST_SESSION_COOKIE = "mysa_guest_session"  # noqa: S105
+GUEST_CSRF_COOKIE = "mysa_guest_csrf"  # noqa: S105
 
 _JWT_ALGORITHM = "HS256"
 _PASSWORD_HASHER = PasswordHasher(time_cost=2, memory_cost=65536, parallelism=2)

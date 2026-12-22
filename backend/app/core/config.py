@@ -82,6 +82,7 @@ class Settings(BaseSettings):
     JWT_AUDIENCE: str = "mysa-client"
     ACCESS_TOKEN_TTL_SECONDS: int = Field(default=900, ge=60, le=3600)
     REFRESH_TOKEN_TTL_SECONDS: int = Field(default=604800, ge=3600, le=2592000)
+    GUEST_SESSION_TTL_SECONDS: int = Field(default=14400, ge=300, le=86400)
     EMAIL_VERIFICATION_TTL_SECONDS: int = Field(default=86400, ge=300, le=604800)
     PASSWORD_RESET_TTL_SECONDS: int = Field(default=1800, ge=300, le=86400)
     MFA_CHALLENGE_TTL_SECONDS: int = Field(default=300, ge=60, le=900)

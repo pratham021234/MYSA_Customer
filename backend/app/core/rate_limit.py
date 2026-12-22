@@ -50,6 +50,20 @@ AUTH_RATE_LIMITS: dict[str, RateLimitRule] = {
     "password_reset": RateLimitRule(bucket="auth:pw_reset", limit=8, window_seconds=900),
 }
 
+PUBLIC_QR_RATE_LIMITS: dict[str, RateLimitRule] = {
+    "qr_resolve": RateLimitRule(bucket="public:qr_resolve", limit=30, window_seconds=60),
+    "public_menu": RateLimitRule(bucket="public:menu", limit=60, window_seconds=60),
+    "session_end": RateLimitRule(bucket="public:session_end", limit=20, window_seconds=60),
+}
+
+PUBLIC_ORDER_RATE_LIMITS: dict[str, RateLimitRule] = {
+    "cart_validate": RateLimitRule(bucket="public:cart_validate", limit=60, window_seconds=60),
+    "order_submit": RateLimitRule(bucket="public:order_submit", limit=20, window_seconds=60),
+    "order_confirm": RateLimitRule(bucket="public:order_confirm", limit=20, window_seconds=60),
+    "order_read": RateLimitRule(bucket="public:order_read", limit=60, window_seconds=60),
+    "order_cancel": RateLimitRule(bucket="public:order_cancel", limit=20, window_seconds=60),
+}
+
 
 def hash_rate_limit_subject(raw_subject: str) -> str:
     return hashlib.sha256(raw_subject.strip().lower().encode("utf-8")).hexdigest()[:24]

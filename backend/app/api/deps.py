@@ -27,7 +27,9 @@ from app.services.authorization import AuthorizationService, MembershipService
 from app.services.email import EmailProvider, NullEmailProvider
 from app.services.menu import MenuService
 from app.services.onboarding import OnboardingService, VenueConfigService
+from app.services.orders import OrderService
 from app.services.organization import OrganizationService
+from app.services.qr import QrService
 from app.services.storage import StorageProvider, build_storage_provider
 from app.services.system import SystemService
 
@@ -127,6 +129,19 @@ def get_menu_service(
     db: Session = Depends(get_db),  # noqa: B008
 ) -> MenuService:
     return MenuService(session=db)
+
+
+def get_qr_service(
+    db: Session = Depends(get_db),  # noqa: B008
+    settings: Settings = Depends(get_app_settings),  # noqa: B008
+) -> QrService:
+    return QrService(session=db, settings=settings)
+
+
+def get_order_service(
+    db: Session = Depends(get_db),  # noqa: B008
+) -> OrderService:
+    return OrderService(session=db)
 
 
 def verify_csrf_for_cookies(request: Request) -> None:

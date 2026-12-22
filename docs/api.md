@@ -87,3 +87,54 @@ All endpoints require an active authenticated session (`401` if anonymous) and e
 | `PUT` | `/modifier-groups/{group_id}/options` | `menu.modifier.manage` (+ `menu.pricing.manage` if non-zero adjustment) | Replaces options with Decimal adjustments. |
 
 See [Menu & Catalog Documentation](menu-catalog.md) for invariants and versioning rules.
+
+## WHITE Tables, QR Credentials & Public Digital Menu — Step 6
+
+### Admin Routes (`/api/v1/organizations/{organization_id}/branches/{branch_id}`)
+
+| Method | Path | Required Permission | Notes |
+| --- | --- | --- | --- |
+| `GET` / `POST` | `/tables` | `table.read` / `table.create` | List / create table (`UNIQUE(branch_id, table_code)`). |
+| `PATCH` | `/tables/{table_id}` | `table.update` | Edit label, section, capacity, active/inactive status. |
+| `POST` | `/tables/{table_id}/deactivate` | `table.deactivate` | Deactivates table (`410 table_inactive` on new QR scans). |
+| `GET` / `POST` | `/qr-codes` | `qr.read` / `qr.create` | List non-secret metadata / issue one-time token + printable SVG. |
+| `GET` | `/qr-codes/{qr_id}` | `qr.read` | Non-secret QR metadata only. |
+| `PATCH` | `/qr-codes/{qr_id}/status` | `qr.revoke` | Pause/resume non-revoked QR (`active`/`inactive`). |
+| `POST` | `/qr-codes/{qr_id}/revoke` | `qr.revoke` | Permanently revokes QR credential. |
+| `POST` | `/qr-codes/{qr_id}/rotate` | `qr.rotate` | Atomically revokes old QR and issues replacement token + SVG. |
+
+### Public Anonymous Customer Routes (`/api/v1/public`)
+
+| Method | Path | Auth | Rate Limit | Notes |
+| --- | --- | --- | --- | --- |
+| `POST` | `/public/qr/{qr_token}/resolve` | None | Redis (`30/60s`) | Resolves SHA-256 hash; sets HttpOnly `mysa_guest_session` + `mysa_guest_csrf` cookies. |
+| `GET` | `/public/menu/{public_reference}` | Guest cookie matching `public_reference` | Redis (`60/60s`) | Returns frozen published menu snapshot with branch overrides; zero internal IDs. |
+| `POST` | `/public/session/end` | Guest cookie + guest CSRF | Redis (`20/60s`) | Revokes guest session & clears cookies. |
+
+See [QR & Customer Menu Documentation](qr-and-customer-menu.md) for threat model and resolution rules.
+
+## WHITE Cart, Ordering Engine & Order Lifecycle — Step 7
+
+### Public Guest Session Ordering Routes (`/api/v1/public/orders`)
+
+All routes require an active HttpOnly `mysa_guest_session` cookie; mutating routes additionally enforce `mysa_guest_csrf` + `X-CSRF-Token` double-submit and Redis rate limits.
+
+| Method | Path | Rate Limit | Notes |
+| --- | --- | --- | --- |
+| `POST` | `/public/orders/cart/validate` | `60/60s` | Validates lines, variants, modifiers, branch overrides & menu version; returns authoritative Decimal pricing. |
+| `POST` | `/public/orders` | `20/60s` | Idempotent (`idempotency_key`); creates order in `awaiting_confirmation` (never dispatched). |
+| `POST` | `/public/orders/{order_ref}/confirm` | `20/60s` | Explicit customer confirmation; sets server-UTC 2-minute cancellation deadline. |
+| `GET` | `/public/orders` | `60/60s` | Lists ONLY the caller guest session's own orders. |
+| `GET` | `/public/orders/{order_ref}` | `60/60s` | Returns caller's own order only (`404` for other sessions). |
+| `POST` | `/public/orders/{order_ref}/items/{item_ref}/cancel` | `20/60s` | Direct full/partial cancellation within 2-min pre-dispatch window (idempotent). |
+| `POST` | `/public/orders/{order_ref}/items/{item_ref}/cancellation-request` | `20/60s` | Creates `pending_review` staff request without mutating live quantities. |
+
+### Staff Backend Transition Foundations (`/api/v1/organizations/{organization_id}/branches/{branch_id}/orders`)
+
+| Method | Path | Permission | Notes |
+| --- | --- | --- | --- |
+| `GET` | `/orders` | `order.read` | Lists branch orders (Step 8 UI deferred). |
+| `POST` | `/orders/{order_id}/items/{order_item_id}/dispatch` | `order.dispatch` | Dispatches confirmed qty (`409` before confirmation). |
+| `POST` | `/orders/{order_id}/cancellations/{cancellation_id}/review` | `order.cancellation.review` | Approves or rejects a `pending_review` cancellation request with audit log. |
+
+See [Orders & Lifecycle Documentation](orders-and-lifecycle.md) for state machine and invariants.

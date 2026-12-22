@@ -1,11 +1,11 @@
 # MYSA — Hospitality Operating System
 
-**Step 5: WHITE Menu & Catalog Management Foundation**
+**Step 7: WHITE Customer Cart, Ordering Engine & Order Lifecycle**
 
 Initial product vertical: **WHITE** — Restaurant and Dining Operations.  
 Future verticals (not yet implemented): **BLACK** (Nightlife and Lounges), **GREY** (Events and Experiences).
 
-Additional Step 5 documentation: [Menu & Catalog Foundation](docs/menu-catalog.md).
+Additional docs: [Menu & Catalog Foundation](docs/menu-catalog.md) · [QR & Customer Digital Menu](docs/qr-and-customer-menu.md) · [Orders & Lifecycle](docs/orders-and-lifecycle.md).
 
 ---
 

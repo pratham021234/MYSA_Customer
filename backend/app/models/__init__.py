@@ -26,7 +26,9 @@ from app.models.menu import (
     ModifierGroup,
     ModifierOption,
 )
+from app.models.order import Order, OrderCancellation, OrderEvent, OrderItem, OrderSequence
 from app.models.organization import Branch, Brand, Organization
+from app.models.qr import DiningTable, GuestSession, QrIdentity
 from app.models.venue import (
     OnboardingSession,
     StorageAsset,
@@ -45,6 +47,14 @@ __all__ = [
     "Brand",
     "MembershipBranchAccess",
     "MembershipRole",
+    "Order",
+    "OrderCancellation",
+    "OrderEvent",
+    "OrderItem",
+    "OrderSequence",
+    "DiningTable",
+    "GuestSession",
+    "QrIdentity",
     "Menu",
     "MenuBranchAssignment",
     "MenuCategory",

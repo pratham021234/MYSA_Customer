@@ -79,6 +79,7 @@ DOMAIN_BOUNDARIES: tuple[DomainBoundary, ...] = (
         "branch",
         "WHITE",
         "Order lifecycle, line items, routing, modifications, and cancellations.",
+        implemented=True,
     ),
     DomainBoundary(
         "tables",
@@ -86,6 +87,7 @@ DOMAIN_BOUNDARIES: tuple[DomainBoundary, ...] = (
         "venue",
         "WHITE",
         "Table inventory, floor layout references, seating, and active table sessions.",
+        implemented=True,
     ),
     DomainBoundary(
         "staff",
