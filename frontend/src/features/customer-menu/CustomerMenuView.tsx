@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import { formatLabel } from "@/features/menus/validation";
 import { ApiClientError } from "@/lib/api/client";
@@ -41,8 +41,18 @@ export function CustomerMenuView({ data }: CustomerMenuViewProps) {
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [search, setSearch] = useState("");
 
-  // Cart & checkout state
-  const [cart, setCart] = useState<CartLineDraft[]>([]);
+  // Cart & checkout state (hydrated lazily from guest-session-scoped sessionStorage)
+  const [cart, setCart] = useState<CartLineDraft[]>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const raw = window.sessionStorage.getItem(`mysa:cart:${data.public_reference}`);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw) as unknown;
+      return Array.isArray(parsed) ? (parsed as CartLineDraft[]) : [];
+    } catch {
+      return [];
+    }
+  });
   const [validatedCart, setValidatedCart] = useState<CartValidateResponse | null>(null);
   const [orderNote, setOrderNote] = useState("");
   const [submitIdempKey, setSubmitIdempKey] = useState<string>(() =>
@@ -70,21 +80,6 @@ export function CustomerMenuView({ data }: CustomerMenuViewProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-
-  // Hydrate guest-session-scoped cart from sessionStorage on mount.
-  useEffect(() => {
-    try {
-      const raw = window.sessionStorage.getItem(storageKey);
-      if (raw) {
-        const parsed = JSON.parse(raw) as unknown;
-        if (Array.isArray(parsed)) {
-          setCart(parsed as CartLineDraft[]);
-        }
-      }
-    } catch {
-      // Ignore storage access errors cleanly.
-    }
-  }, [storageKey]);
 
   const persistCart = useCallback(
     (next: CartLineDraft[]) => {

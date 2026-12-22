@@ -276,7 +276,7 @@ test.describe("WHITE Guest Cart, Independent Orders & Partial Cancellation (Real
       await g1.getByRole("dialog").getByRole("button", { name: "Confirm cancellation" }).click();
       await expect(g1.getByText("Cancelled 1 × Saffron Risotto")).toBeVisible();
       await expect(g1.getByText(/1 cancelled/)).toBeVisible();
-      await expect(g1.getByText("INR 500.00")).toBeVisible();
+      await expect(g1.getByText("INR 500.00")).toHaveCount(2);
 
       // Guest 2's order remains completely untouched
       await g2.getByRole("button", { name: "Refresh" }).click();
