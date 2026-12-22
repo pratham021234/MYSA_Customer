@@ -72,7 +72,7 @@ def upgrade() -> None:
     )
 
     # Extend status CHECK constraints on orders and order_items for KDS preparation states.
-    op.drop_constraint("ck_orders_status_valid", "orders", type_="check")
+    op.drop_constraint("status_valid", "orders", type_="check")
     op.create_check_constraint(
         "status_valid",
         "orders",
@@ -80,7 +80,7 @@ def upgrade() -> None:
         "'dispatched', 'preparing', 'partially_ready', 'ready', "
         "'partially_cancelled', 'cancelled', 'completed')",
     )
-    op.drop_constraint("ck_order_items_status_valid", "order_items", type_="check")
+    op.drop_constraint("status_valid", "order_items", type_="check")
     op.create_check_constraint(
         "status_valid",
         "order_items",
@@ -661,14 +661,14 @@ def downgrade() -> None:
     op.drop_table("kitchen_station_assignments")
     op.drop_table("kitchen_stations")
 
-    op.drop_constraint("ck_order_items_status_valid", "order_items", type_="check")
+    op.drop_constraint("status_valid", "order_items", type_="check")
     op.create_check_constraint(
         "status_valid",
         "order_items",
         "status IN ('pending_confirmation', 'confirmed', 'partially_dispatched', "
         "'dispatched', 'partially_cancelled', 'cancelled', 'completed')",
     )
-    op.drop_constraint("ck_orders_status_valid", "orders", type_="check")
+    op.drop_constraint("status_valid", "orders", type_="check")
     op.create_check_constraint(
         "status_valid",
         "orders",

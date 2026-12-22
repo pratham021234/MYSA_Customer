@@ -133,10 +133,11 @@ test.describe("WHITE QR Entry & Anonymous Customer Digital Menu (Real Stack)", (
     expect(orgRes.ok()).toBe(true);
     const orgId = (await orgRes.json()).organization.id as string;
 
-    await page.request.put(`${apiBase}/onboarding/brand`, {
+    const brandRes = await page.request.put(`${apiBase}/onboarding/brand`, {
       headers,
       data: { name: "Maison Atelier", slug: brandSlug },
     });
+    expect(brandRes.ok(), await brandRes.text()).toBe(true);
     const branchRes = await page.request.post(`${apiBase}/onboarding/branch`, {
       headers,
       data: {
@@ -151,6 +152,7 @@ test.describe("WHITE QR Entry & Anonymous Customer Digital Menu (Real Stack)", (
         currency_code: "INR",
       },
     });
+    expect(branchRes.ok(), await branchRes.text()).toBe(true);
     const branchId = (await branchRes.json()).branch.id as string;
 
     await page.request.put(`${apiBase}/onboarding/venue`, {

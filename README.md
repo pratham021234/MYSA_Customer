@@ -1,11 +1,11 @@
 # MYSA — Hospitality Operating System
 
-**Step 8: WHITE Staff Order Operations, Kitchen Display System (KDS) & Real-Time Dispatch**
+**Step 9: WHITE Billing, Payments, Split Bills, Tax Engine, Tips & Receipts**
 
 Initial product vertical: **WHITE** — Restaurant and Dining Operations.  
 Future verticals (not yet implemented): **BLACK** (Nightlife and Lounges), **GREY** (Events and Experiences).
 
-Additional docs: [Menu & Catalog Foundation](docs/menu-catalog.md) · [QR & Customer Digital Menu](docs/qr-and-customer-menu.md) · [Orders & Lifecycle](docs/orders-and-lifecycle.md) · [Staff & Kitchen KDS](docs/staff-kitchen-kds.md).
+Additional docs: [Menu & Catalog Foundation](docs/menu-catalog.md) · [QR & Customer Digital Menu](docs/qr-and-customer-menu.md) · [Orders & Lifecycle](docs/orders-and-lifecycle.md) · [Staff & Kitchen KDS](docs/staff-kitchen-kds.md) · [Billing & Payments](docs/billing-and-payments.md) · [Financial Ledger](docs/financial-ledger.md) · [Tax Configuration](docs/tax-configuration.md).
 
 ---
 

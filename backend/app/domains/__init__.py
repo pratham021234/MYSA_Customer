@@ -110,6 +110,7 @@ DOMAIN_BOUNDARIES: tuple[DomainBoundary, ...] = (
         "branch",
         "shared",
         "Checks, taxes, service charges, tenders, refunds, and reconciliation.",
+        implemented=True,
     ),
     DomainBoundary(
         "inventory",

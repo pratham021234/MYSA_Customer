@@ -425,6 +425,15 @@ class OnboardingService:
         apply_tenant_context(self._db, ctx)
         return ctx
 
+    def _lock_user_onboarding(self, *, user_id: uuid.UUID) -> None:
+        # Serialize concurrent onboarding session creation/reads per user
+        # so parallel /onboarding/status and /onboarding/organization calls
+        # cannot insert duplicate 'not_started' rows.
+        self._db.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"),
+            {"k": f"mysa:onboarding:{user_id}"},
+        )
+
     def get_or_start_session(
         self,
         *,
@@ -434,6 +443,7 @@ class OnboardingService:
         create_if_missing: bool = True,
     ) -> OnboardingSession | None:
         ctx = self._bind_user_auth(user_id=user_id, request_id=request_id)
+        self._lock_user_onboarding(user_id=user_id)
         existing = self._db.execute(
             select(OnboardingSession)
             .where(OnboardingSession.user_id == user_id)
@@ -864,6 +874,7 @@ class OnboardingService:
     def _get_or_create_active_onboarding(
         self, *, user_id: uuid.UUID, idempotency_key: str | None
     ) -> OnboardingSession:
+        self._lock_user_onboarding(user_id=user_id)
         existing = self._db.execute(
             select(OnboardingSession)
             .where(OnboardingSession.user_id == user_id)

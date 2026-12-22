@@ -164,3 +164,43 @@ See [Orders & Lifecycle Documentation](orders-and-lifecycle.md) for state machin
 | `GET` | `/public/orders/stream` | HttpOnly `mysa_guest_session` cookie | Guest-session-scoped SSE updates (zero kitchen/staff data). |
 
 See [Staff & Kitchen KDS Documentation](staff-kitchen-kds.md) for routing, quantity conservation & Step 7 cancellation fix details.
+
+## WHITE Billing, Tax Engine, Split Bills, Payments, Refunds, Receipts & Ledger — Step 9
+
+### Staff Billing & Owner Reporting (`/api/v1/organizations/{organization_id}/branches/{branch_id}/billing`)
+
+| Method | Path | Permission | Notes |
+| --- | --- | --- | --- |
+| `GET` / `POST` | `/tax-categories` | `billing.read` / `billing.tax.manage` | Branch item tax categories (`is_exempt`, `is_zero_rated`). |
+| `GET` / `POST` | `/tax-policies` | `billing.read` / `billing.tax.manage` | Versioned branch tax policies (`exclusive`/`inclusive`, optional service charge). |
+| `POST` | `/tax-policies/{policy_id}/versions` | `billing.tax.manage` | Append immutable policy version with `effective_from`/`effective_until`. |
+| `GET` / `PUT` | `/provider` | `billing.read` / `billing.provider.manage` | Branch payment provider config (`none` \| `sandbox` dev/test only). |
+| `GET` / `POST` | `/bills` | `billing.read` / `billing.generate` | List/generate draft bill (`single_order`, `guest_session`, `table_consolidated`). |
+| `GET` | `/bills/{bill_id}` | `billing.read` | Bill detail with line snapshots, adjustments, and splits. |
+| `POST` | `/bills/{bill_id}/recalculate` | `billing.generate` | Refresh draft bill quantities/taxes prior to finalization. |
+| `POST` | `/bills/{bill_id}/adjustments` | `billing.discount.manage` | Apply append-only item/bill discount or manual adjustment. |
+| `POST` | `/bills/{bill_id}/finalize` | `billing.finalize` | Lock immutable snapshot & post balanced `bill_finalized` ledger entries. |
+| `POST` | `/bills/{bill_id}/void` | `billing.finalize` | Void unpaid bill, release orders, and reverse ledger entries. |
+| `POST` | `/bills/{bill_id}/splits` | `billing.split.manage` | Configure `equal`, `custom`, `item`, or `quantity` splits. |
+| `POST` | `/bills/{bill_id}/cash-payments` | `billing.cash.record` | Staff-confirmed cash collection with tip, change & immutable receipt. |
+| `GET` | `/bills/{bill_id}/payments` | `billing.payment.view` | Intents, verified transactions, and refunds for bill. |
+| `GET` | `/bills/{bill_id}/receipts` | `billing.read` | Immutable issued receipts (`partial_payment`, `paid_final`, `refund_note`). |
+| `POST` | `/bills/{bill_id}/refunds` | `billing.refund.initiate` | Request full/partial refund linked to immutable original transaction. |
+| `POST` | `/refunds/{refund_id}/review` | `billing.refund.approve` | Approve/reject refund; posts compensating ledger entries & `refund_note`. |
+| `GET` | `/ledger` | `billing.reports.view` | Append-only balanced double-entry ledger entries. |
+| `GET` / `POST` | `/reconciliation` | `billing.reports.view` | Record and list drawer/provider/ledger reconciliation checks. |
+| `GET` | `/overview` | `billing.reports.view` | Verified owner financial overview (separates ordered/billed/collected/refunds/tips). |
+
+### Public Guest Billing & Signed Webhooks
+
+| Method | Path | Auth | Notes |
+| --- | --- | --- | --- |
+| `GET` | `/public/billing/bills` | HttpOnly `mysa_guest_session` | Guest's own/participating bills only (strips other guests' private data). |
+| `GET` | `/public/billing/bills/{bill_ref}` | HttpOnly `mysa_guest_session` | Single bill summary for authorized guest session. |
+| `POST` | `/public/billing/bills/{bill_ref}/payment-intents` | Guest cookie + CSRF | Creates intent; returns honest `503` if `PAYMENT_PROVIDER=none`. |
+| `GET` | `/public/billing/payments` | HttpOnly `mysa_guest_session` | Guest's own intents and verified transactions only. |
+| `GET` | `/public/billing/receipts` | HttpOnly `mysa_guest_session` | Guest's own immutable receipts only. |
+| `POST` | `/payments/webhooks/{provider_code}` | `X-MYSA-Payment-Signature` HMAC | Verifies signature, amount, currency & event idempotency; settles payment. |
+| `POST` | `/payments/sandbox/simulate-webhook` | Dev/test sandbox + CSRF | Signs & dispatches callback through real webhook pipeline (disabled in staging/prod). |
+
+See [Billing & Payments](billing-and-payments.md), [Financial Ledger](financial-ledger.md), and [Tax Configuration](tax-configuration.md).

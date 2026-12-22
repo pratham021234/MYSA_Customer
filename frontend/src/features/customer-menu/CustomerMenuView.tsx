@@ -28,13 +28,14 @@ import {
   moneyToMinorUnits,
   validateModifierSelectionsForItem,
 } from "./cartPricing";
+import { CustomerBillingPanel } from "./CustomerBillingPanel";
 import styles from "./CustomerMenuView.module.css";
 
 interface CustomerMenuViewProps {
   data: PublicCustomerMenuResponse;
 }
 
-type ViewMode = "menu" | "cart" | "orders";
+type ViewMode = "menu" | "cart" | "orders" | "bill";
 
 export function CustomerMenuView({ data }: CustomerMenuViewProps) {
   const storageKey = `mysa:cart:${data.public_reference}`;
@@ -403,6 +404,16 @@ export function CustomerMenuView({ data }: CustomerMenuViewProps) {
                 }}
               >
                 My Orders
+              </button>
+              <button
+                type="button"
+                className={mode === "bill" ? styles.modeBtnActive : styles.modeBtn}
+                onClick={() => {
+                  setMode("bill");
+                  setError(null);
+                }}
+              >
+                My Bill
               </button>
             </div>
           ) : null}
@@ -894,6 +905,8 @@ export function CustomerMenuView({ data }: CustomerMenuViewProps) {
               ))
             )}
           </div>
+        ) : mode === "bill" ? (
+          <CustomerBillingPanel currencyFallback={data.venue.currency_code} />
         ) : null}
       </main>
 

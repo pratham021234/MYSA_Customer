@@ -25,12 +25,15 @@ from app.db.redis import RedisManager
 from app.db.session import DatabaseManager
 from app.services.auth import AuthenticatedSession, AuthService
 from app.services.authorization import AuthorizationService, MembershipService
+from app.services.billing import BillingService, TaxPolicyService
 from app.services.email import EmailProvider, NullEmailProvider
 from app.services.kitchen import KitchenService
 from app.services.menu import MenuService
 from app.services.onboarding import OnboardingService, VenueConfigService
 from app.services.orders import OrderService
 from app.services.organization import OrganizationService
+from app.services.payment_provider import PaymentProvider, build_payment_provider
+from app.services.payments import PaymentService
 from app.services.qr import QrService
 from app.services.storage import StorageProvider, build_storage_provider
 from app.services.system import SystemService
@@ -152,6 +155,40 @@ def get_kitchen_service(
     redis_manager: RedisManager = Depends(get_redis_manager),  # noqa: B008
 ) -> KitchenService:
     return KitchenService(session=db, publisher=RealtimePublisher(redis_manager))
+
+
+def get_payment_provider(
+    request: Request,
+    settings: Settings = Depends(get_app_settings),  # noqa: B008
+) -> PaymentProvider:
+    override = getattr(request.app.state, "payment_provider", None)
+    if override is not None:
+        return override
+    return build_payment_provider(settings)
+
+
+def get_tax_policy_service(
+    db: Session = Depends(get_db),  # noqa: B008
+) -> TaxPolicyService:
+    return TaxPolicyService(session=db)
+
+
+def get_billing_service(
+    db: Session = Depends(get_db),  # noqa: B008
+) -> BillingService:
+    return BillingService(session=db)
+
+
+def get_payment_service(
+    db: Session = Depends(get_db),  # noqa: B008
+    provider: PaymentProvider = Depends(get_payment_provider),  # noqa: B008
+    redis_manager: RedisManager = Depends(get_redis_manager),  # noqa: B008
+) -> PaymentService:
+    return PaymentService(
+        session=db,
+        provider=provider,
+        publisher=RealtimePublisher(redis_manager),
+    )
 
 
 def verify_csrf_for_cookies(request: Request) -> None:

@@ -39,6 +39,7 @@ Illegal transitions fail closed (`409 order_not_confirmed`, `409 cancellation_wi
 - Taxes/service charges are **not** hardcoded (`tax_amount = 0.00`, `tax_configured = False`, explicit disclosure text).
 - Direct customer cancellation compares PostgreSQL `SELECT now()` UTC against `order_items.cancellation_deadline_at` under row lock (`SELECT ... FOR UPDATE`).
 - **Step 8 update (`0008_white_staff_kitchen_ops`):** Approved post-dispatch cancellations are now tracked in `order_items.quantity_post_dispatch_cancelled` so `quantity_dispatched` is never rewritten downward. Effective non-cancelled quantity = `quantity_ordered - quantity_cancelled - quantity_post_dispatch_cancelled`.
+- **Step 9 update (`0009_white_billing_payments`):** Historical `orders.subtotal_amount`, `orders.tax_amount`, `orders.tax_configured`, `orders.tax_snapshot`, and `orders.total_amount` remain pre-billing order snapshots and are **never** silently reinterpreted as finalized tax invoices or collected revenue. Finalized billing lives in `bills`, `bill_line_items`, `tax_policy_versions`, `payment_transactions`, `receipts`, and `financial_ledger_entries`. See [Billing & Payments](billing-and-payments.md).
 
 ## 4. Permissions & Staff Integration Boundary (Step 8)
 

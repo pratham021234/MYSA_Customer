@@ -64,6 +64,12 @@ PUBLIC_ORDER_RATE_LIMITS: dict[str, RateLimitRule] = {
     "order_cancel": RateLimitRule(bucket="public:order_cancel", limit=20, window_seconds=60),
 }
 
+PUBLIC_BILLING_RATE_LIMITS: dict[str, RateLimitRule] = {
+    "bill_read": RateLimitRule(bucket="public:bill_read", limit=60, window_seconds=60),
+    "payment_intent": RateLimitRule(bucket="public:pay_intent", limit=20, window_seconds=60),
+    "webhook": RateLimitRule(bucket="public:pay_webhook", limit=120, window_seconds=60),
+}
+
 
 def hash_rate_limit_subject(raw_subject: str) -> str:
     return hashlib.sha256(raw_subject.strip().lower().encode("utf-8")).hexdigest()[:24]

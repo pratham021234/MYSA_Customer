@@ -161,7 +161,9 @@ test.describe("WHITE Menu & Catalog End-to-End (Real Stack)", () => {
     await page.getByPlaceholder("Price (e.g. 420.00)").fill("540.00");
     await page.getByRole("button", { name: /Finish/i }).click();
     await page.getByRole("button", { name: "Save item to draft" }).click();
-    await expect(page.getByText("Wild Mushroom Risotto")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Wild Mushroom Risotto" }),
+    ).toBeVisible();
 
     // 8. Preview draft
     await page.getByRole("button", { name: "Draft Preview" }).click();
@@ -182,6 +184,8 @@ test.describe("WHITE Menu & Catalog End-to-End (Real Stack)", () => {
     await page.reload();
     await expect(page.getByRole("heading", { name: "Autumn Tasting Menu" })).toBeVisible();
     await expect(page.getByText("Live v1")).toBeVisible();
-    await expect(page.getByText("Wild Mushroom Risotto")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Wild Mushroom Risotto" }),
+    ).toBeVisible();
   });
 });

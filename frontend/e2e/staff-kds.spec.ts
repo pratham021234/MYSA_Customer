@@ -292,7 +292,7 @@ test.describe("WHITE Staff Dispatch, Multi-Station KDS & Live Guest Status (Real
 
       // Customer 1 sees updated status; Customer 2 stays isolated
       await g1.getByRole("button", { name: "Refresh" }).click();
-      await expect(g1.getByText(/Partially Ready/i)).toBeVisible();
+      await expect(g1.getByText(/Status: Partially Ready · 2 dispatched/i)).toBeVisible();
       await expect(g1.getByText("ORD-000002")).toHaveCount(0);
     } finally {
       await ctx1.close();

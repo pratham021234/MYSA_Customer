@@ -114,6 +114,14 @@ class Settings(BaseSettings):
     STORAGE_LOCAL_ROOT: str = "./storage"
     MAX_UPLOAD_BYTES: int = Field(default=2 * 1024 * 1024, ge=1024, le=10 * 1024 * 1024)
 
+    # Payment provider configuration ('none' by default -> honest unavailable state;
+    # 'sandbox' is strictly forbidden in staging/production)
+    PAYMENT_PROVIDER: Literal["none", "sandbox"] = "none"
+    PAYMENT_SANDBOX_WEBHOOK_SECRET: SecretStr | None = Field(
+        default=None,
+        description="HMAC-SHA256 secret for sandbox webhook verification (dev/test only).",
+    )
+
     # Database (PostgreSQL only)
     DATABASE_URL: SecretStr = Field(
         ...,
@@ -175,6 +183,7 @@ class Settings(BaseSettings):
         "DEV_ADMIN_API_KEY",
         "MFA_ENCRYPTION_KEY",
         "COOKIE_DOMAIN",
+        "PAYMENT_SANDBOX_WEBHOOK_SECRET",
         mode="before",
     )
     @classmethod
@@ -270,6 +279,20 @@ class Settings(BaseSettings):
             if self.STORAGE_PROVIDER == "local":
                 raise ValueError(
                     "Local disk STORAGE_PROVIDER='local' is forbidden in staging/production."
+                )
+            if self.PAYMENT_PROVIDER == "sandbox":
+                raise ValueError(
+                    "PAYMENT_PROVIDER='sandbox' is forbidden in staging/production."
+                )
+
+        if self.PAYMENT_PROVIDER == "sandbox":
+            if self.PAYMENT_SANDBOX_WEBHOOK_SECRET is None:
+                raise ValueError(
+                    "PAYMENT_SANDBOX_WEBHOOK_SECRET is required when PAYMENT_PROVIDER='sandbox'."
+                )
+            if len(self.PAYMENT_SANDBOX_WEBHOOK_SECRET.get_secret_value().strip()) < 16:
+                raise ValueError(
+                    "PAYMENT_SANDBOX_WEBHOOK_SECRET must be at least 16 characters long."
                 )
 
         if self.COOKIE_SAMESITE == "none" and not self.effective_cookie_secure:
