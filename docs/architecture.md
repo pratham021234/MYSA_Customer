@@ -59,7 +59,7 @@ Domain boundaries live in `backend/app/domains/__init__.py`:
 | `orders` | Orders | branch | WHITE | No |
 | `tables` | Tables & Sessions | venue | WHITE | **Yes (Step 6)** |
 | `staff` | Staff Operations | branch | shared | No |
-| `kitchen` | Kitchen Operations | branch | WHITE | No |
+| `kitchen` | Kitchen Operations | branch | WHITE | **Yes (Step 8)** |
 | `billing` | Billing & Payments | branch | shared | No |
 | `inventory` | Inventory | branch | shared | No |
 | `analytics` | Analytics | organization | shared | No |

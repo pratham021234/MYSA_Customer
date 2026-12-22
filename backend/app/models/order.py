@@ -40,6 +40,9 @@ ORDER_STATUSES = (
     "confirmed",
     "partially_dispatched",
     "dispatched",
+    "preparing",
+    "partially_ready",
+    "ready",
     "partially_cancelled",
     "cancelled",
     "completed",
@@ -50,6 +53,9 @@ ORDER_ITEM_STATUSES = (
     "confirmed",
     "partially_dispatched",
     "dispatched",
+    "preparing",
+    "partially_ready",
+    "ready",
     "partially_cancelled",
     "cancelled",
     "completed",
@@ -192,6 +198,13 @@ class OrderItem(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         CheckConstraint("quantity_dispatched >= 0", name="qty_dispatched_nonneg"),
         CheckConstraint("quantity_prepared >= 0", name="qty_prepared_nonneg"),
         CheckConstraint(
+            "quantity_post_dispatch_cancelled >= 0", name="qty_post_disp_cancel_nonneg"
+        ),
+        CheckConstraint(
+            "quantity_post_dispatch_cancelled <= quantity_dispatched",
+            name="qty_post_disp_cancel_le_disp",
+        ),
+        CheckConstraint(
             "quantity_cancelled + quantity_dispatched <= quantity_ordered",
             name="qty_sum_valid",
         ),
@@ -228,6 +241,9 @@ class OrderItem(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         Integer, nullable=False, default=0, server_default=text("0")
     )
     quantity_dispatched: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default=text("0")
+    )
+    quantity_post_dispatch_cancelled: Mapped[int] = mapped_column(
         Integer, nullable=False, default=0, server_default=text("0")
     )
     quantity_prepared: Mapped[int] = mapped_column(

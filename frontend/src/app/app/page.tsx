@@ -24,7 +24,6 @@ import type { OnboardingStatusResponse } from "@/types/venue";
 import styles from "./page.module.css";
 
 const FUTURE_MODULES = [
-  { name: "Kitchen Display", note: "Not yet released" },
   { name: "Billing & Payments", note: "Not yet released" },
   { name: "Inventory & Procurement", note: "Not yet released" },
   { name: "Reservations", note: "Not yet released" },
@@ -353,6 +352,22 @@ export default function WorkspacePage() {
                   style={{ borderColor: "var(--color-champagne)", textDecoration: "none" }}
                 >
                   <span className={styles.moduleName}>Tables &amp; QR</span>
+                  <StatusBadge tone="ok" label="Active" />
+                </Link>
+                <Link
+                  href="/app/orders"
+                  className={styles.moduleTile}
+                  style={{ borderColor: "var(--color-champagne)", textDecoration: "none" }}
+                >
+                  <span className={styles.moduleName}>Staff Orders</span>
+                  <StatusBadge tone="ok" label="Active" />
+                </Link>
+                <Link
+                  href="/app/kitchen"
+                  className={styles.moduleTile}
+                  style={{ borderColor: "var(--color-champagne)", textDecoration: "none" }}
+                >
+                  <span className={styles.moduleName}>Kitchen Display (KDS)</span>
                   <StatusBadge tone="ok" label="Active" />
                 </Link>
                 {FUTURE_MODULES.map((mod) => (

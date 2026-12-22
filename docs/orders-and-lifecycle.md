@@ -38,6 +38,7 @@ Illegal transitions fail closed (`409 order_not_confirmed`, `409 cancellation_wi
 - Opaque deterministic `catalog_ref(version_id, kind, entity_id)` tokens prevent raw internal UUID leakage on public responses.
 - Taxes/service charges are **not** hardcoded (`tax_amount = 0.00`, `tax_configured = False`, explicit disclosure text).
 - Direct customer cancellation compares PostgreSQL `SELECT now()` UTC against `order_items.cancellation_deadline_at` under row lock (`SELECT ... FOR UPDATE`).
+- **Step 8 update (`0008_white_staff_kitchen_ops`):** Approved post-dispatch cancellations are now tracked in `order_items.quantity_post_dispatch_cancelled` so `quantity_dispatched` is never rewritten downward. Effective non-cancelled quantity = `quantity_ordered - quantity_cancelled - quantity_post_dispatch_cancelled`.
 
 ## 4. Permissions & Staff Integration Boundary (Step 8)
 

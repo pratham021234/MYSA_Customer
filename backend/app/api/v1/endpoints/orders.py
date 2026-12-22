@@ -181,6 +181,9 @@ def request_guest_post_dispatch_cancel(
 def staff_list_orders(
     organization_id: uuid.UUID,
     branch_id: uuid.UUID,
+    status_filter: str | None = None,
+    search: str | None = None,
+    sort: str = "newest",
     auth: AuthenticatedSession = Depends(get_current_session),  # noqa: B008
     authz: AuthorizationService = Depends(get_authorization_service),  # noqa: B008
     order_service: OrderService = Depends(get_order_service),  # noqa: B008
@@ -194,7 +197,12 @@ def staff_list_orders(
         request_id=request_id_ctx.get(),
     )
     return order_service.list_branch_orders(
-        context=ctx, organization_id=organization_id, branch_id=branch_id
+        context=ctx,
+        organization_id=organization_id,
+        branch_id=branch_id,
+        status_filter=status_filter,
+        search=search,
+        sort=sort,
     )
 
 

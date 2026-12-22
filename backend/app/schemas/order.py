@@ -132,6 +132,8 @@ class PublicOrderItemResponse(BaseModel):
     quantity_ordered: int
     quantity_cancelled: int
     quantity_dispatched: int
+    quantity_post_dispatch_cancelled: int = 0
+    quantity_prepared: int = 0
     quantity_cancellable: int
     line_subtotal: str
     status: str
@@ -185,10 +187,15 @@ class StaffOrderItemResponse(BaseModel):
     item_ref: str
     item_name_snapshot: str
     variant_name_snapshot: str | None
+    modifier_snapshots: list[ValidatedModifierSnapshot] = Field(default_factory=list)
+    dietary_labels_snapshot: list[str] = Field(default_factory=list)
+    allergen_status_snapshot: str = "unknown"
+    allergen_codes_snapshot: list[str] = Field(default_factory=list)
     unit_price: str
     quantity_ordered: int
     quantity_cancelled: int
     quantity_dispatched: int
+    quantity_post_dispatch_cancelled: int = 0
     quantity_prepared: int
     line_subtotal: str
     status: str
@@ -200,6 +207,7 @@ class StaffOrderResponse(BaseModel):
     organization_id: uuid.UUID
     branch_id: uuid.UUID
     table_id: uuid.UUID | None
+    table_label: str | None = None
     order_number: str
     order_ref: str
     status: str
@@ -214,4 +222,7 @@ class StaffOrderResponse(BaseModel):
     confirmed_at: datetime | None
     cancellation_deadline_at: datetime | None
     version: int
+    pending_cancellation_count: int = 0
     items: list[StaffOrderItemResponse]
+    events: list[dict[str, object]] = Field(default_factory=list)
+    cancellations: list[dict[str, object]] = Field(default_factory=list)

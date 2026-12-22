@@ -14,6 +14,13 @@ from app.models.identity import (
     RolePermission,
     User,
 )
+from app.models.kitchen import (
+    KitchenStation,
+    KitchenStationAssignment,
+    KitchenTicket,
+    KitchenTicketEvent,
+    KitchenTicketItem,
+)
 from app.models.menu import (
     Menu,
     MenuBranchAssignment,
@@ -55,6 +62,11 @@ __all__ = [
     "DiningTable",
     "GuestSession",
     "QrIdentity",
+    "KitchenStation",
+    "KitchenStationAssignment",
+    "KitchenTicket",
+    "KitchenTicketEvent",
+    "KitchenTicketItem",
     "Menu",
     "MenuBranchAssignment",
     "MenuCategory",

@@ -1,11 +1,11 @@
 # MYSA — Hospitality Operating System
 
-**Step 7: WHITE Customer Cart, Ordering Engine & Order Lifecycle**
+**Step 8: WHITE Staff Order Operations, Kitchen Display System (KDS) & Real-Time Dispatch**
 
 Initial product vertical: **WHITE** — Restaurant and Dining Operations.  
 Future verticals (not yet implemented): **BLACK** (Nightlife and Lounges), **GREY** (Events and Experiences).
 
-Additional docs: [Menu & Catalog Foundation](docs/menu-catalog.md) · [QR & Customer Digital Menu](docs/qr-and-customer-menu.md) · [Orders & Lifecycle](docs/orders-and-lifecycle.md).
+Additional docs: [Menu & Catalog Foundation](docs/menu-catalog.md) · [QR & Customer Digital Menu](docs/qr-and-customer-menu.md) · [Orders & Lifecycle](docs/orders-and-lifecycle.md) · [Staff & Kitchen KDS](docs/staff-kitchen-kds.md).
 
 ---
 

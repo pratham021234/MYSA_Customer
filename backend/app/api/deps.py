@@ -12,6 +12,7 @@ from app.core.config import Settings
 from app.core.exceptions import ForbiddenError, UnauthorizedError
 from app.core.logging import request_id_ctx
 from app.core.rate_limit import RateLimiter
+from app.core.realtime import RealtimePublisher
 from app.core.security import (
     ACCESS_TOKEN_COOKIE,
     CSRF_HEADER_NAME,
@@ -25,6 +26,7 @@ from app.db.session import DatabaseManager
 from app.services.auth import AuthenticatedSession, AuthService
 from app.services.authorization import AuthorizationService, MembershipService
 from app.services.email import EmailProvider, NullEmailProvider
+from app.services.kitchen import KitchenService
 from app.services.menu import MenuService
 from app.services.onboarding import OnboardingService, VenueConfigService
 from app.services.orders import OrderService
@@ -140,8 +142,16 @@ def get_qr_service(
 
 def get_order_service(
     db: Session = Depends(get_db),  # noqa: B008
+    redis_manager: RedisManager = Depends(get_redis_manager),  # noqa: B008
 ) -> OrderService:
-    return OrderService(session=db)
+    return OrderService(session=db, publisher=RealtimePublisher(redis_manager))
+
+
+def get_kitchen_service(
+    db: Session = Depends(get_db),  # noqa: B008
+    redis_manager: RedisManager = Depends(get_redis_manager),  # noqa: B008
+) -> KitchenService:
+    return KitchenService(session=db, publisher=RealtimePublisher(redis_manager))
 
 
 def verify_csrf_for_cookies(request: Request) -> None:

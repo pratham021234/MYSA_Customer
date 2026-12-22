@@ -27,8 +27,10 @@ from sqlalchemy.orm import Session
 
 from app.core.catalog_ref import catalog_ref
 from app.core.exceptions import AppError, NotFoundError
+from app.core.realtime import RealtimePublisher, guest_session_channel, staff_branch_channel
 from app.core.security import hash_token
 from app.core.tenant import TenantContext, apply_tenant_context
+from app.models.kitchen import KitchenTicketItem
 from app.models.menu import Menu, MenuBranchAssignment, MenuItemBranchOverride, MenuVersion
 from app.models.order import Order, OrderCancellation, OrderEvent, OrderItem, OrderSequence
 from app.models.qr import DiningTable, QrIdentity
@@ -133,9 +135,34 @@ class _ResolvedLine:
 class OrderService:
     """Authoritative ordering, confirmation, cancellation, and staff transition service."""
 
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: Session, publisher: RealtimePublisher | None = None) -> None:
         self._db = session
         self._audit = AuditService(session)
+        self._pub = publisher
+
+    def _emit_order_event(
+        self,
+        *,
+        org_id: uuid.UUID,
+        branch_id: uuid.UUID,
+        guest_session_id: uuid.UUID | None,
+        event_type: str,
+        order_number: str,
+        status: str,
+    ) -> None:
+        if self._pub is None:
+            return
+        self._pub.publish(
+            staff_branch_channel(org_id, branch_id),
+            event_type=event_type,
+            payload={"order_number": order_number, "status": status},
+        )
+        if guest_session_id is not None:
+            self._pub.publish(
+                guest_session_channel(guest_session_id),
+                event_type=event_type,
+                payload={"event": event_type, "status": status},
+            )
 
     # --- Guest session verification ---
 
@@ -518,7 +545,12 @@ class OrderService:
     def _recalculate_order_totals(self, order: Order, items: list[OrderItem]) -> None:
         subtotal = Decimal("0.00")
         for it in items:
-            active_qty = it.quantity_ordered - it.quantity_cancelled
+            active_qty = (
+                it.quantity_ordered
+                - it.quantity_cancelled
+                - it.quantity_post_dispatch_cancelled
+            )
+            active_qty = max(0, active_qty)
             new_line = (it.unit_price * active_qty).quantize(Decimal("0.01"))
             it.line_subtotal = new_line
             subtotal += new_line
@@ -594,6 +626,8 @@ class OrderService:
                     quantity_ordered=it.quantity_ordered,
                     quantity_cancelled=it.quantity_cancelled,
                     quantity_dispatched=it.quantity_dispatched,
+                    quantity_post_dispatch_cancelled=it.quantity_post_dispatch_cancelled,
+                    quantity_prepared=it.quantity_prepared,
                     quantity_cancellable=cancellable,
                     line_subtotal=_money(it.line_subtotal),
                     status=it.status,
@@ -633,11 +667,38 @@ class OrderService:
             .scalars()
             .all()
         )
+        events = list(
+            self._db.execute(
+                select(OrderEvent)
+                .where(OrderEvent.order_id == order.id)
+                .order_by(OrderEvent.created_at.desc())
+                .limit(50)
+            )
+            .scalars()
+            .all()
+        )
+        cancels = list(
+            self._db.execute(
+                select(OrderCancellation)
+                .where(OrderCancellation.order_id == order.id)
+                .order_by(OrderCancellation.requested_at.desc())
+            )
+            .scalars()
+            .all()
+        )
+        table_label: str | None = None
+        if order.table_id is not None:
+            table_label = self._db.execute(
+                select(DiningTable.label).where(DiningTable.id == order.table_id)
+            ).scalar_one_or_none()
+        pending_count = sum(1 for c in cancels if c.status == "pending_review")
+
         return StaffOrderResponse(
             id=order.id,
             organization_id=order.organization_id,
             branch_id=order.branch_id,
             table_id=order.table_id,
+            table_label=table_label,
             order_number=order.order_number,
             order_ref=order.order_ref,
             status=order.status,
@@ -652,22 +713,59 @@ class OrderService:
             confirmed_at=order.confirmed_at,
             cancellation_deadline_at=order.cancellation_deadline_at,
             version=order.version,
+            pending_cancellation_count=pending_count,
             items=[
                 StaffOrderItemResponse(
                     id=it.id,
                     item_ref=it.item_ref,
                     item_name_snapshot=it.item_name_snapshot,
                     variant_name_snapshot=it.variant_name_snapshot,
+                    modifier_snapshots=[
+                        ValidatedModifierSnapshot(**m) for m in (it.modifier_snapshots or [])
+                    ],
+                    dietary_labels_snapshot=list(it.dietary_labels_snapshot or []),
+                    allergen_status_snapshot=it.allergen_status_snapshot,
+                    allergen_codes_snapshot=list(it.allergen_codes_snapshot or []),
                     unit_price=_money(it.unit_price),
                     quantity_ordered=it.quantity_ordered,
                     quantity_cancelled=it.quantity_cancelled,
                     quantity_dispatched=it.quantity_dispatched,
+                    quantity_post_dispatch_cancelled=it.quantity_post_dispatch_cancelled,
                     quantity_prepared=it.quantity_prepared,
                     line_subtotal=_money(it.line_subtotal),
                     status=it.status,
                     item_note=it.item_note,
                 )
                 for it in items
+            ],
+            events=[
+                {
+                    "id": str(ev.id),
+                    "event_type": ev.event_type,
+                    "previous_state": ev.previous_state,
+                    "new_state": ev.new_state,
+                    "actor_type": ev.actor_type,
+                    "reason": ev.reason,
+                    "created_at": ev.created_at.isoformat(),
+                }
+                for ev in events
+            ],
+            cancellations=[
+                {
+                    "id": str(c.id),
+                    "order_item_id": str(c.order_item_id),
+                    "cancellation_type": c.cancellation_type,
+                    "status": c.status,
+                    "quantity_requested": c.quantity_requested,
+                    "quantity_approved": c.quantity_approved,
+                    "reason": c.reason,
+                    "related_dispatch_state": c.related_dispatch_state,
+                    "financial_adjustment_amount": _money(c.financial_adjustment_amount),
+                    "requested_at": c.requested_at.isoformat(),
+                    "reviewed_at": c.reviewed_at.isoformat() if c.reviewed_at else None,
+                    "review_note": c.review_note,
+                }
+                for c in cancels
             ],
         )
 
@@ -878,6 +976,14 @@ class OrderService:
         self._db.refresh(order)
         result = self._to_public_order(order)
         self._db.commit()
+        self._emit_order_event(
+            org_id=gctx.organization_id,
+            branch_id=gctx.branch_id,
+            guest_session_id=gctx.session_id,
+            event_type="order.confirmed",
+            order_number=result.order_number,
+            status=result.status,
+        )
         return result
 
     def list_guest_orders(self, *, session_cookie_token: str | None) -> list[PublicOrderResponse]:
@@ -1096,7 +1202,11 @@ class OrderService:
         if item is None:
             raise NotFoundError("Order item was not found.")
 
-        remaining = item.quantity_ordered - item.quantity_cancelled
+        remaining = (
+            item.quantity_ordered
+            - item.quantity_cancelled
+            - item.quantity_post_dispatch_cancelled
+        )
         if payload.quantity > remaining:
             raise AppError(
                 code="quantity_exceeds_remaining",
@@ -1158,19 +1268,60 @@ class OrderService:
         context: TenantContext,
         organization_id: uuid.UUID,
         branch_id: uuid.UUID,
+        status_filter: str | None = None,
+        search: str | None = None,
+        sort: str = "newest",
     ) -> list[StaffOrderResponse]:
         apply_tenant_context(self._db, context)
-        orders = (
-            self._db.execute(
-                select(Order)
-                .where(Order.organization_id == organization_id, Order.branch_id == branch_id)
-                .order_by(Order.created_at.desc())
-                .limit(100)
-            )
-            .scalars()
-            .all()
+        stmt = select(Order).where(
+            Order.organization_id == organization_id,
+            Order.branch_id == branch_id,
         )
+        if status_filter:
+            stmt = stmt.where(Order.status == status_filter)
+        if search and search.strip():
+            like = f"%{search.strip()}%"
+            stmt = stmt.where(Order.order_number.ilike(like) | Order.customer_note.ilike(like))
+        if sort == "oldest":
+            stmt = stmt.order_by(Order.created_at.asc())
+        elif sort == "priority":
+            stmt = stmt.order_by(
+                text(
+                    "CASE status "
+                    "WHEN 'confirmed' THEN 1 "
+                    "WHEN 'partially_dispatched' THEN 2 "
+                    "WHEN 'preparing' THEN 3 "
+                    "WHEN 'partially_ready' THEN 4 "
+                    "WHEN 'ready' THEN 5 "
+                    "WHEN 'awaiting_confirmation' THEN 6 "
+                    "ELSE 7 END ASC"
+                ),
+                Order.created_at.asc(),
+            )
+        else:
+            stmt = stmt.order_by(Order.created_at.desc())
+        orders = self._db.execute(stmt.limit(100)).scalars().all()
         return [self._to_staff_order(o) for o in orders]
+
+    def get_branch_order(
+        self,
+        *,
+        context: TenantContext,
+        organization_id: uuid.UUID,
+        branch_id: uuid.UUID,
+        order_id: uuid.UUID,
+    ) -> StaffOrderResponse:
+        apply_tenant_context(self._db, context)
+        order = self._db.execute(
+            select(Order).where(
+                Order.id == order_id,
+                Order.organization_id == organization_id,
+                Order.branch_id == branch_id,
+            )
+        ).scalar_one_or_none()
+        if order is None:
+            raise NotFoundError("Order was not found.")
+        return self._to_staff_order(order)
 
     def dispatch_order_item(
         self,
@@ -1326,7 +1477,11 @@ class OrderService:
                     message="Approved quantity must be between 1 and requested quantity.",
                     status_code=422,
                 )
-            remaining = item.quantity_ordered - item.quantity_cancelled
+            remaining = (
+                item.quantity_ordered
+                - item.quantity_cancelled
+                - item.quantity_post_dispatch_cancelled
+            )
             if qty > remaining:
                 raise AppError(
                     code="quantity_exceeds_remaining",
@@ -1336,13 +1491,54 @@ class OrderService:
             req.status = "approved"
             req.quantity_approved = qty
             req.financial_adjustment_amount = (item.unit_price * qty).quantize(Decimal("0.01"))
-            # Staff-approved cancellation may cover already-dispatched units; clamp dispatched.
-            item.quantity_cancelled += qty
-            if item.quantity_dispatched > (item.quantity_ordered - item.quantity_cancelled):
-                item.quantity_dispatched = item.quantity_ordered - item.quantity_cancelled
-            item.status = _compute_item_status(
-                item.quantity_ordered, item.quantity_cancelled, item.quantity_dispatched
+
+            # Preserve historical `quantity_dispatched` IMMUTABLY!
+            # Allocate undispatched portion to `quantity_cancelled` and any dispatched
+            # portion to `quantity_post_dispatch_cancelled` without erasing dispatch history.
+            undispatched_avail = max(
+                0, item.quantity_ordered - item.quantity_cancelled - item.quantity_dispatched
             )
+            pre_dispatch_part = min(qty, undispatched_avail)
+            post_dispatch_part = qty - pre_dispatch_part
+            item.quantity_cancelled += pre_dispatch_part
+            item.quantity_post_dispatch_cancelled += post_dispatch_part
+
+            # Annotate dispatched kitchen ticket items without altering their dispatch count.
+            if post_dispatch_part > 0:
+                left_to_flag = post_dispatch_part
+                t_items = (
+                    self._db.execute(
+                        select(KitchenTicketItem)
+                        .where(KitchenTicketItem.order_item_id == item.id)
+                        .order_by(KitchenTicketItem.created_at.desc())
+                        .with_for_update()
+                    )
+                    .scalars()
+                    .all()
+                )
+                for ti in t_items:
+                    if left_to_flag <= 0:
+                        break
+                    room = ti.quantity_dispatched - ti.post_dispatch_cancelled_qty
+                    if room > 0:
+                        delta = min(left_to_flag, room)
+                        ti.post_dispatch_cancelled_qty += delta
+                        left_to_flag -= delta
+
+            eff_rem = (
+                item.quantity_ordered
+                - item.quantity_cancelled
+                - item.quantity_post_dispatch_cancelled
+            )
+            if eff_rem <= 0:
+                item.status = "cancelled"
+            elif pre_dispatch_part > 0 or post_dispatch_part > 0:
+                item.status = (
+                    "partially_cancelled"
+                    if item.quantity_dispatched == 0
+                    else item.status
+                )
+
             all_items = list(
                 self._db.execute(
                     select(OrderItem).where(OrderItem.order_id == order.id).with_for_update()
@@ -1351,7 +1547,9 @@ class OrderService:
                 .all()
             )
             self._recalculate_order_totals(order, all_items)
-            order.status = _compute_order_status(all_items)
+            from app.services.kitchen import _sync_order_status_from_items
+
+            _sync_order_status_from_items(order, all_items)
             order.version += 1
             event_type = "order_item.cancellation_approved"
 

@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { buildApiV1Url } from "@/config/env";
 import { formatLabel } from "@/features/menus/validation";
 import { ApiClientError } from "@/lib/api/client";
 import {
@@ -103,6 +104,23 @@ export function CustomerMenuView({ data }: CustomerMenuViewProps) {
       setError(err instanceof ApiClientError ? err.message : "Could not load your orders.");
     }
   }, []);
+
+  // Guest-cookie-scoped live SSE stream + graceful fallback when viewing My Orders.
+  useEffect(() => {
+    if (mode !== "orders" || typeof EventSource === "undefined") return;
+    const url = buildApiV1Url("/public/orders/stream");
+    const es = new EventSource(url, { withCredentials: true });
+    es.addEventListener("update", () => {
+      loadOrders().catch(() => {});
+    });
+    const poll = window.setInterval(() => {
+      loadOrders().catch(() => {});
+    }, 15000);
+    return () => {
+      es.close();
+      window.clearInterval(poll);
+    };
+  }, [mode, loadOrders]);
 
   const categories = useMemo(() => data.menu?.categories ?? [], [data.menu]);
   const showSearch = useMemo(() => {

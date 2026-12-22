@@ -138,3 +138,29 @@ All routes require an active HttpOnly `mysa_guest_session` cookie; mutating rout
 | `POST` | `/orders/{order_id}/cancellations/{cancellation_id}/review` | `order.cancellation.review` | Approves or rejects a `pending_review` cancellation request with audit log. |
 
 See [Orders & Lifecycle Documentation](orders-and-lifecycle.md) for state machine and invariants.
+
+## WHITE Staff Order Inbox, Kitchen Stations, KDS & Real-Time SSE — Step 8
+
+### Staff Inbox & Dispatch (`/api/v1/organizations/{organization_id}/branches/{branch_id}`)
+
+| Method | Path | Permission | Notes |
+| --- | --- | --- | --- |
+| `GET` | `/orders` | `order.read` | Supports `status_filter`, `search`, `sort=newest\|oldest\|priority`. |
+| `GET` | `/orders/detail/{order_id}` | `order.read` | Full detail with allergens, modifiers, events & cancellation records. |
+| `POST` | `/orders/{order_id}/dispatch` | `order.dispatch` | Explicit idempotent multi-station dispatch (`409` if unconfirmed; `422` if no station). |
+| `GET` / `POST` | `/kitchen/stations` | `kds.view` / `kitchen.station.manage` | List / create branch kitchen stations. |
+| `PATCH` | `/kitchen/stations/{station_id}` | `kitchen.station.manage` | Edit station metadata or fallback flag. |
+| `POST` | `/kitchen/stations/{station_id}/deactivate` | `kitchen.station.manage` | Deactivates station without altering past tickets. |
+| `GET` / `POST` | `/kitchen/assignments` | `kds.view` / `kitchen.station.manage` | Category-OR-item routing rules. |
+| `DELETE` | `/kitchen/assignments/{assignment_id}` | `kitchen.station.manage` | Removes routing rule. |
+| `GET` | `/kds/tickets` | `kds.view` | Dispatched tickets only (filters: `station_id`, `status`). |
+| `POST` | `/kds/tickets/{ticket_id}/items/{ticket_item_id}/action` | `kds.prepare` / `kds.recall` / `kds.complete` | Actions: `start`, `ready`, `recall` (reason required), `complete`, `delay`, `note`. |
+| `GET` | `/events/stream` | `order.read` (or `kds.view` with `?station_id=`) | Authenticated branch/station SSE stream. |
+
+### Guest Live Stream
+
+| Method | Path | Auth | Notes |
+| --- | --- | --- | --- |
+| `GET` | `/public/orders/stream` | HttpOnly `mysa_guest_session` cookie | Guest-session-scoped SSE updates (zero kitchen/staff data). |
+
+See [Staff & Kitchen KDS Documentation](staff-kitchen-kds.md) for routing, quantity conservation & Step 7 cancellation fix details.

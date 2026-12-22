@@ -102,6 +102,7 @@ DOMAIN_BOUNDARIES: tuple[DomainBoundary, ...] = (
         "branch",
         "WHITE",
         "Kitchen stations, ticket routing, prep states, and expedition workflows.",
+        implemented=True,
     ),
     DomainBoundary(
         "billing",
